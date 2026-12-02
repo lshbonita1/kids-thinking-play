@@ -286,7 +286,7 @@ p{font-size:46px;line-height:1.5;color:#6b5d4b;word-break:keep-all;font-family:'
 
 POSTS = {
   '42_play_yesno': ('A', dict(
-    hook_label='👍 놀이 하나 소개', hook='말이 아직 어려워도<br>대답할 수 있어요', hook_until=2.6,
+    hook_label='👍 놀이 하나 소개', cover_at=1.8, hook='말이 아직 어려워도<br>대답할 수 있어요', hook_until=2.6,
     shots=[('yesno_q.png', 0), ('yesno_ok.png', 4.3), ('yesno_q2.png', 6.0)],
     taps=[(242, 1312, 4.1), (718, 1312, 9.0)],
     captions=[('"이건 곰인형이에요?"', 2.8), ('👍 맞으면 <b>네</b>', 3.8), ('잘했어요! 바로 칭찬해 줘요', 4.6), ('"이건 강아지예요?"', 6.4), ('아니면 👎 <b>아니요</b>', 8.4), ('고개 젓기도 소중한 대답이에요', 9.8)],
@@ -297,17 +297,17 @@ POSTS = {
   '27_tip_joint': ('B', dict(
     tag='📌 육아 퀴즈', question='아이와 함께 보기(공동주의),<br>어떻게 키울까요?',
     choices=['엄마가 고른 장난감을<br>보여 준다', '아이가 보는 곳을 같이 보며<br>"공이네!"', '"저기 봐" 말로만<br>알려 준다'],
-    answer=1, reveal=7.0, panel_title='함께 보기 키우는 4가지',
+    answer=1, reveal=7.0, cover_at=3.6, panel_title='함께 보기 키우는 4가지',
     tips=[('엄마가 고른 장난감 보여 주기', '아이 시선을 따라가며 "공이네!"'), ('말로만 "저기 봐"', '손으로 가리키며 "저기 비행기!"'),
           ('장난감을 바닥에만 두기', '눈높이로 들고 웃어 주기'), ('장난감만 계속 보기', '장난감 → 아이 눈 → 장난감')],
     end_title='정답 맞혔나요?<br>댓글로 알려 주세요', next='내일 낮 12시 · 무료 학습지: 규칙 찾기')),
   '41_sheet_count': ('C', dict(
     tag='🖨️ 이번 주 무료 학습지', title='몇 개일까?', items=['🍓', '🍓', '🍓', '🍓', '🍓'],
-    sheet='ws_count.png', sheet_label='세어 보기 학습지 · 숫자에 동그라미',
+    cover_at=4.2, sheet='ws_count.png', sheet_label='세어 보기 학습지 · 숫자에 동그라미',
     next='내일 낮 12시 · 놀이 하나: 네? 아니요?',
     sound='fx', pops=[1.4 + i * .55 for i in range(5)] + [5.65, 6.15])),
   '43_sheet_pattern': ('F', dict(
-    tag='🖨️ 이번 주 무료 학습지', title='다음은 뭘까?', seq=['🍎', '🍌', '🍎', '🍌'], seq_at=[.9, 1.5, 2.1, 2.7], q_at=3.3, answer='🍎', reveal=5.0,
+    tag='🖨️ 이번 주 무료 학습지', title='다음은 뭘까?', seq=['🍎', '🍌', '🍎', '🍌'], seq_at=[.9, 1.5, 2.1, 2.7], q_at=3.3, answer='🍎', reveal=5.0, cover_at=4.2,
     says=[('사과, 바나나, 사과, 바나나…', .9), ('다음은?', 3.4), ('사과! 🍎', 5.1)],
     paper_at=6.0, sheet='ws_pattern.png', sheet_label='규칙 찾기 학습지 · 빈칸에 동그라미', end_at=8.0,
     next='내일 저녁 8시 · 가족에게 자랑해요',
@@ -323,6 +323,22 @@ def build(pid):
     fr = os.path.join(TMP, pid)
     subprocess.run(['rm', '-rf', fr])
     subprocess.run(['node', os.path.join(HERE, 'render.mjs'), hp, str(round(secs, 2)), fr], check=True)
+    # 첫 장면이 빈 바탕이면 피드 · 스레드 미리보기가 비어 보여요 → 내용이 다 보이는 장면(cover_at초)을
+    # 맨 앞에 0.5초 붙이고, 같은 장면을 표지(out/<id>_cover.jpg → insta/covers/<id>.jpg)로 저장
+    hold = 15
+    names = sorted(f for f in os.listdir(fr) if f.endswith('.png'))
+    ci = min(len(names) - 1, int(p.get('cover_at', 1.2) * 30))
+    cover_png = os.path.join(TMP, f'{pid}_cover.png')
+    subprocess.run(['cp', os.path.join(fr, names[ci]), cover_png], check=True)
+    for k, f in reversed(list(enumerate(names))):
+        os.rename(os.path.join(fr, f), os.path.join(fr, f'{k + 1 + hold:04d}.png'))
+    for k in range(hold):
+        subprocess.run(['cp', cover_png, os.path.join(fr, f'{k + 1:04d}.png')], check=True)
+    from PIL import Image
+    Image.open(cover_png).convert('RGB').save(os.path.join(OUT, f'{pid}_cover.jpg'), quality=88)
+    secs += hold / 30
+    p = {**p, 'voice': [(t, at + hold / 30) for t, at in p.get('voice', [])], 'taps': [(x, y, at + hold / 30) for x, y, at in p.get('taps', [])],
+         'pops': [at + hold / 30 for at in p.get('pops', [])]}
     mp4 = os.path.join(OUT, f'{pid}.mp4')
     wav = make_audio(p, secs, os.path.join(TMP, f'{pid}.wav')) if p.get('sound', 'none') != 'none' else None
     audio_in = ['-i', wav] if wav else ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo']
