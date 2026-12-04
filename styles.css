@@ -2777,3 +2777,58 @@ details.voice-panel[open] > summary::after { transform: rotate(90deg); }
 .jump-hats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .jump-hat-btn { width: 48px; height: 48px; border-radius: 14px; border: 2px solid var(--line, #ebe4d6); background: #fff; font-size: 26px; cursor: pointer; }
 .jump-hat-btn.on { border-color: #4aa3df; background: #eef8ff; }
+
+/* 보너스 칸 두 줄 */
+.bonus-card.open { flex-direction: column; align-items: stretch; gap: 8px; }
+.bonus-head { font-family: 'Jua', sans-serif; font-size: 17px; }
+.bonus-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; background: #fff; }
+.bonus-row.rest .bonus-go { background: #b7c6d3; }
+.jump-result .result-actions.stack .btn-main { font-size: 20px; padding: 14px; }
+
+/* 쑥쑥 정원 */
+.garden-screen { padding-bottom: 32px; }
+.garden-title { flex: 1; margin: 0; font-family: 'Jua', sans-serif; font-weight: 400; font-size: 24px; }
+.garden-wallet { font-family: 'Jua', sans-serif; font-size: 22px; }
+.garden-bed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; padding: 18px 14px 14px; border-radius: 22px; background: linear-gradient(#dff1fb 0 35%, #bfe3a8 35%); }
+.pot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 136px; padding: 8px 4px; border: 0; border-radius: 18px; background: rgba(255,255,255,.55); font: inherit; color: var(--ink); cursor: pointer; }
+.pot.empty { border: 2px dashed #9cc98a; background: rgba(255,255,255,.35); }
+.pot-plant { font-size: 44px; line-height: 1; margin-bottom: -6px; position: relative; z-index: 1; transition: transform .3s; }
+.pot-plant.stage-0 { font-size: 18px; margin-bottom: -2px; }
+.pot-plant.stage-1 { font-size: 34px; }
+.pot-plant.stage-3 { font-size: 52px; }
+.pot-plant.stage-none { font-size: 34px; color: #6aa95a; margin-bottom: 18px; }
+.pot-base { width: 64px; height: 36px; background: #d9875a; border-radius: 6px 6px 18px 18px; box-shadow: inset 0 6px 0 #c97648; }
+.pot.empty .pot-base { opacity: .55; }
+.pot-label { margin-top: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pot.bloom .pot-label { color: var(--ink); font-weight: 700; }
+.pot-visitor { position: absolute; top: 6px; right: 8px; font-size: 22px; animation: flutter 2.4s ease-in-out infinite; }
+@keyframes flutter { 0%,100% { transform: translate(0,0) rotate(-6deg); } 50% { transform: translate(-6px,-6px) rotate(6deg); } }
+.garden-bed.watering .pot:not(.empty) .pot-plant { animation: grow .7s ease; }
+.garden-bed.watering .pot:not(.empty)::before { content: '💧'; position: absolute; top: 4px; left: 50%; font-size: 22px; animation: drop .7s ease-in forwards; }
+@keyframes grow { 0% { transform: scale(.7); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
+@keyframes drop { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, 50px); opacity: 0; } }
+.garden-water { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.garden-water .mascot { width: 72px; height: 72px; flex: none; }
+.garden-water .water-btn { flex: 1; font-size: 24px; padding: 18px; }
+.garden-water .water-btn:disabled { opacity: .55; }
+.garden-msg { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 16px; background: #eef8ff; }
+.garden-msg b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 20px; }
+.garden-msg span { color: var(--muted); }
+.garden-done { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 18px; padding: 16px; border-radius: 18px; background: #fff7e3; border: 2px solid #f6e1ad; text-align: center; }
+.garden-done b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 22px; }
+.garden-album { margin-top: 22px; }
+.garden-album h2 { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 18px; margin: 0 0 8px; }
+.album-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.album-item { padding: 6px 10px; border-radius: 12px; background: #fff; border: 1px solid var(--line); font-size: 20px; letter-spacing: 2px; }
+.seed-sheet { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(40,30,20,.35); }
+.seed-panel { width: 100%; max-width: 560px; max-height: 80vh; overflow: auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; background: var(--bg, #fbf8f2); }
+.seed-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.seed-head b { flex: 1; font-family: 'Jua', sans-serif; font-weight: 400; font-size: 21px; }
+.seed-head span { font-family: 'Jua', sans-serif; font-size: 19px; }
+.seed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.seed { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 16px; border: 2px solid var(--line); background: #fff; font: inherit; color: var(--ink); cursor: pointer; }
+.seed-icon { font-size: 36px; }
+.seed small { color: var(--muted); }
+.seed.locked { opacity: .45; cursor: default; }
+.seed-note { margin: 12px 0 0; color: var(--muted); font-size: 14px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .pot-visitor, .garden-bed.watering .pot-plant, .garden-bed.watering .pot::before { animation: none; } }

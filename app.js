@@ -4809,19 +4809,36 @@ function jumpHat(d = jumpData()) {
   return owned.find(([, h]) => h === d.hat)?.[1] ?? owned.at(-1)?.[1] ?? null;
 }
 
+// 보너스 칸: 오늘의 학습을 마치면 점프 달리기(별 모으기) · 쑥쑥 정원(별로 씨앗 심고 물 주기) 두 줄
 function bonusCard() {
   const open = jumpOpen();
+  if (!open) {
+    return el('section', { class: 'bonus-card' },
+      el('span', { class: 'bonus-icon' }, '🔒'),
+      el('div', { class: 'bonus-text' },
+        el('b', {}, '🎁 보너스 게임'),
+        el('span', {}, '오늘의 학습을 마치면 점프 달리기 · 쑥쑥 정원이 열려요')));
+  }
   const d = jumpData();
   const left = JUMP_PER_DAY - d.plays;
-  const sub = !open ? '오늘의 학습을 마치면 열려요'
-    : left > 0 ? `오늘 ${left}판 남았어요${d.best ? ` · 최고 ⭐${d.best}` : ''}`
-    : '오늘은 다 했어요. 내일 또 만나요 🌙';
-  return el('section', { class: `bonus-card${open ? ' open' : ''}${open && left <= 0 ? ' rest' : ''}` },
-    el('span', { class: 'bonus-icon' }, open ? (jumpHat(d) ?? '🏃') : '🔒'),
-    el('div', { class: 'bonus-text' },
-      el('b', {}, '🎁 보너스 게임 · 쑥쑥이 점프 달리기'),
-      el('span', {}, sub)),
-    open && left > 0 ? el('button', { class: 'bonus-go', onclick: () => playJump('home') }, '▶ 하기') : null);
+  const g = gardenData();
+  const watered = gardenWateredToday(g);
+  const growing = gardenGrowing(g);
+  const empty = g.pots.some((p) => !p);
+  const gardenSub = !watered && growing ? '💧 오늘 물 주기가 남았어요'
+    : watered ? (growing ? '물 줬어요 ✓ 내일 또 와요' : '꽃이 폈어요! 새 씨앗을 심어요')
+    : empty ? `씨앗을 심어요 · ⭐ ${gardenWallet(g)}` : '정원을 둘러봐요';
+  const row = (icon, title, sub, btn, onclick, done = false) =>
+    el('div', { class: `bonus-row${done ? ' rest' : ''}` },
+      el('span', { class: 'bonus-icon' }, icon),
+      el('div', { class: 'bonus-text' }, el('b', {}, title), el('span', {}, sub)),
+      el('button', { class: 'bonus-go', onclick }, btn));
+  return el('section', { class: 'bonus-card open' },
+    el('div', { class: 'bonus-head' }, '🎁 오늘의 보너스'),
+    row(jumpHat(d) ?? '🏃', '점프 달리기',
+      left > 0 ? `${left}판 남았어요${d.best ? ` · 최고 ⭐${d.best}` : ''}` : '오늘은 다 했어요 🌙',
+      left > 0 ? '▶ 하기' : '기록', () => playJump('home'), left <= 0),
+    row('🌻', '쑥쑥 정원', gardenSub, !watered && growing ? '💧 가기' : '▶ 가기', () => showGarden('home'), watered && growing));
 }
 
 function playJump(via = 'home') {
@@ -5060,9 +5077,10 @@ function jumpResult({ stars, prevBest, newBest, newHat }) {
       newHat ? el('div', { class: 'result-mastery pop' }, el('b', {}, `${newHat[1]} 새 모자를 받았어요!`), el('span', {}, `별을 모두 ${d.total}개 모았어요. 다음 판부터 쓰고 달려요.`))
         : next ? el('div', { class: 'jump-next' }, `${next[1]} ${next[2]}까지 별 ${next[0] - d.total}개 남았어요`) : null,
       jumpHatPicker(d),
-      el('div', { class: 'result-actions' },
+      el('div', { class: 'result-actions stack' },
         left > 0 ? el('button', { class: 'btn-main', onclick: () => playJump('again') }, `한 판 더 (${left}판 남음)`)
           : el('div', { class: 'jump-rest' }, '🌙 오늘은 여기까지! 내일 학습을 마치면 또 할 수 있어요.'),
+        el('button', { class: 'btn-main alt', onclick: () => showGarden('jump') }, `🌻 정원에 가기 (⭐${gardenWallet()})`),
         el('button', { class: 'btn-main alt', onclick: () => showHome() }, '처음으로')))));
 }
 
@@ -5093,7 +5111,138 @@ function jumpDone(d) {
       el('div', { class: 'result-title' }, '🌙 오늘은 다 했어요!'),
       el('div', { class: 'jump-best' }, `최고 기록 ⭐${d.best} · 모은 별 ${d.total}개`),
       el('div', { class: 'jump-rest' }, '내일 오늘의 학습을 마치면 또 할 수 있어요.'),
-      el('div', { class: 'result-actions' }, el('button', { class: 'btn-main alt', onclick: () => showHome() }, '처음으로')))));
+      el('div', { class: 'result-actions stack' },
+        el('button', { class: 'btn-main', onclick: () => showGarden('jump') }, `🌻 정원에 가기 (⭐${gardenWallet()})`),
+        el('button', { class: 'btn-main alt', onclick: () => showHome() }, '처음으로')))));
+}
+
+/* ---------- 오늘의 보너스: 쑥쑥 정원 ---------- */
+// 점프 달리기에서 모은 별로 씨앗을 사서 화분에 심고, 하루 한 번 물을 주면 한 단계씩 자람 (씨앗 → 새싹 → 봉오리 → 꽃)
+// 시들지 않음: 며칠 빠져도 그대로 기다림. 화분 6개가 모두 꽃이 피면 정원 완성 → 앨범에 남기고 새 정원
+// 별 사용은 spent로만 셈 (점프 달리기의 모은 별 합계 · 모자 기준은 그대로)
+const GARDEN_KEY = 'garden';
+const GARDEN_POTS = 6;
+const GARDEN_SEEDS = [
+  ['daisy', '🌼', '데이지', 0], ['sunflower', '🌻', '해바라기', 15], ['tulip', '🌷', '튤립', 20],
+  ['carrot', '🥕', '당근', 20], ['strawberry', '🍓', '딸기', 25], ['rose', '🌹', '장미', 30],
+  ['tomato', '🍅', '토마토', 30], ['cactus', '🌵', '선인장', 35], ['blossom', '🌸', '벚꽃나무', 45], ['apple', '🍎', '사과나무', 60],
+];
+const GARDEN_STAGE_NAMES = ['씨앗', '새싹', '봉오리', '꽃'];
+const GARDEN_VISITORS = ['🦋', '🐝', '🐞', '🐦'];
+
+function gardenData() {
+  const d = store.get(GARDEN_KEY, {});
+  const pots = Array.from({ length: GARDEN_POTS }, (_, k) => d.pots?.[k] ?? null);
+  return { pots, spent: d.spent ?? 0, watered: d.watered ?? null, album: d.album ?? [] };
+}
+const gardenSave = (d) => store.set(GARDEN_KEY, d);
+const gardenWallet = (d = gardenData()) => Math.max(0, jumpData().total - d.spent);
+const gardenSeed = (id) => GARDEN_SEEDS.find(([s]) => s === id);
+const gardenWateredToday = (d = gardenData()) => d.watered === dateKey(new Date());
+const gardenGrowing = (d) => d.pots.some((p) => p && p.stage < 3);
+
+function gardenPlant(p) {
+  if (!p) return null;
+  const [, icon] = gardenSeed(p.seed) ?? GARDEN_SEEDS[0];
+  return p.stage >= 3 ? icon : ['🟤', '🌱', '🌿'][p.stage];
+}
+
+function showGarden(via = 'home') {
+  if (!jumpOpen()) { toast('오늘의 학습을 마치면 열려요 🔒'); return; }
+  sendLog({ t: 'start', game: 'garden', page: via });
+  let d = gardenData();
+  let picking = null; // 씨앗을 고르는 화분 번호
+  const myScreen = mount(el('div', { class: 'screen garden-screen' }));
+  const root = $app.firstChild;
+
+  const draw = (flash = null) => {
+    if (screenId !== myScreen) return;
+    d = gardenData();
+    const wallet = gardenWallet(d);
+    const full = d.pots.every((p) => p && p.stage >= 3);
+    const watered = gardenWateredToday(d);
+    const growing = gardenGrowing(d);
+    root.replaceChildren(
+      el('header', { class: 'topbar' },
+        el('button', { class: 'icon-btn', 'aria-label': '돌아가기', onclick: () => showHome() }, '←'),
+        el('h1', { class: 'garden-title' }, '🌻 쑥쑥 정원'),
+        el('span', { class: 'garden-wallet', 'aria-label': `별 ${wallet}개` }, `⭐ ${wallet}`)),
+      el('section', { class: `garden-bed${flash === 'water' ? ' watering' : ''}` },
+        d.pots.map((p, k) => {
+          const bloom = p && p.stage >= 3;
+          return el('button', {
+            class: `pot${p ? '' : ' empty'}${bloom ? ' bloom' : ''}${flash === k ? ' pop' : ''}`,
+            'aria-label': p ? `${gardenSeed(p.seed)?.[2] ?? ''} ${GARDEN_STAGE_NAMES[p.stage]}` : '빈 화분, 씨앗 심기',
+            onclick: () => {
+              if (!p) { picking = k; draw(); return; }
+              speak(`${gardenSeed(p.seed)?.[2] ?? ''}, ${GARDEN_STAGE_NAMES[p.stage]}${p.stage < 3 ? '이에요. 물을 주면 자라요.' : '이 폈어요!'}`);
+            },
+          },
+          bloom ? el('span', { class: 'pot-visitor' }, GARDEN_VISITORS[k % GARDEN_VISITORS.length]) : null,
+          el('span', { class: `pot-plant stage-${p?.stage ?? 'none'}` }, p ? gardenPlant(p) : '＋'),
+          el('span', { class: 'pot-base' }),
+          el('span', { class: 'pot-label' }, p ? (bloom ? gardenSeed(p.seed)?.[2] : `${GARDEN_STAGE_NAMES[p.stage]} · ${3 - p.stage}번 더`) : '심기'));
+        })),
+      full
+        ? el('div', { class: 'garden-done pop' },
+          el('b', {}, '🎉 정원이 완성됐어요!'),
+          el('span', {}, '꽃 6송이가 모두 폈어요. 앨범에 남기고 새 정원을 꾸며요.'),
+          el('button', { class: 'btn-main', onclick: () => {
+            gardenSave({ ...store.get(GARDEN_KEY, {}), album: [...d.album, d.pots.map((p) => p.seed)], pots: [] });
+            tone([523, 659, 784, 1047], 0.1); speak('새 정원을 시작해요!'); draw();
+          } }, '📸 앨범에 남기고 새 정원'))
+        : el('div', { class: 'garden-water' },
+          lookMascot(watered ? 'happy' : 'smile'),
+          watered
+            ? el('div', { class: 'garden-msg' }, el('b', {}, '오늘은 물을 줬어요 ✓'), el('span', {}, growing ? '내일 또 물 주러 와요 🌙' : '빈 화분에 씨앗을 심어 보세요'))
+            : el('button', { class: 'btn-main water-btn', disabled: !growing, onclick: water },
+              growing ? '💧 물 주기' : '먼저 씨앗을 심어요')),
+      d.album.length ? el('section', { class: 'garden-album' },
+        el('h2', {}, `📸 정원 앨범 · ${d.album.length}개`),
+        el('div', { class: 'album-row' }, d.album.map((g) => el('span', { class: 'album-item' }, g.map((s) => gardenSeed(s)?.[1] ?? '🌼').join(''))))) : null,
+      picking != null ? seedSheet(wallet) : null);
+  };
+
+  function seedSheet(wallet) {
+    const close = () => { picking = null; draw(); };
+    return el('div', { class: 'seed-sheet', onclick: (e) => { if (e.target.classList.contains('seed-sheet')) close(); } },
+      el('div', { class: 'seed-panel', role: 'dialog', 'aria-label': '씨앗 고르기' },
+        el('div', { class: 'seed-head' }, el('b', {}, '어떤 씨앗을 심을까요?'), el('span', {}, `⭐ ${wallet}`),
+          el('button', { class: 'icon-btn', 'aria-label': '닫기', onclick: close }, '✕')),
+        el('div', { class: 'seed-grid' }, GARDEN_SEEDS.map(([id, icon, name, cost]) => {
+          const ok = wallet >= cost;
+          return el('button', {
+            class: `seed${ok ? '' : ' locked'}`, disabled: !ok,
+            onclick: () => {
+              const pots = gardenData().pots;
+              pots[picking] = { seed: id, stage: 0 };
+              gardenSave({ ...store.get(GARDEN_KEY, {}), pots, spent: d.spent + cost });
+              tone([660, 880], 0.07); speak(`${name} 씨앗을 심었어요!`);
+              const k = picking; picking = null; draw(k);
+            },
+          }, el('span', { class: 'seed-icon' }, icon), el('b', {}, name),
+          el('small', {}, cost === 0 ? '무료' : ok ? `⭐ ${cost}` : `⭐ ${cost - wallet}개 더`));
+        })),
+        el('p', { class: 'seed-note' }, '별은 🏃 점프 달리기에서 모아요.')));
+  }
+
+  function water() {
+    const cur = gardenData();
+    if (gardenWateredToday(cur) || !gardenGrowing(cur)) return;
+    let bloomed = 0;
+    const pots = cur.pots.map((p) => {
+      if (!p || p.stage >= 3) return p;
+      if (p.stage === 2) bloomed++;
+      return { ...p, stage: p.stage + 1 };
+    });
+    gardenSave({ ...store.get(GARDEN_KEY, {}), pots, watered: dateKey(new Date()) });
+    sendLog({ t: 'play', game: 'garden', score: pots.filter((p) => p?.stage >= 3).length });
+    tone([784, 988, 1175], 0.08);
+    speak(bloomed ? `와, 꽃이 ${bloomed}송이 폈어요!` : '쑥쑥 자라라! 내일 또 물 줘요.');
+    draw('water');
+  }
+
+  draw();
 }
 
 /* ---------- 칭찬 스티커판 ---------- */
@@ -8674,7 +8823,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 143;
+const APP_VERSION = 144;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
