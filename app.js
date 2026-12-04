@@ -4785,6 +4785,314 @@ function dailyCard() {
   );
 }
 
+/* ---------- 오늘의 보너스 게임: 쑥쑥이 점프 달리기 ---------- */
+// 오늘의 학습을 끝낸 날에만 열림. 화면을 누르면 점프해서 별을 모음
+// 지는 것이 없음: 돌에 부딪혀도 '앗!' 하고 계속 달림. 한 판 40초, 하루 3판까지 (끝없이 붙잡지 않게)
+const JUMP_KEY = 'jumpRun';
+const JUMP_PER_DAY = 3;
+const JUMP_SECONDS = 40;
+// 모은 별(모든 판 합계)로 열리는 모자. 첫 모자는 금방, 그다음은 천천히
+const JUMP_HATS = [[30, '🧢', '야구 모자'], [80, '👑', '왕관'], [150, '🎀', '리본'], [250, '🎩', '신사 모자'], [400, '🌸', '꽃 머리띠'], [600, '🐰', '토끼 귀']];
+
+function jumpData() {
+  const d = store.get(JUMP_KEY, {});
+  const today = dateKey(new Date());
+  return { best: d.best ?? 0, total: d.total ?? 0, hat: d.hat ?? null, plays: d.date === today ? d.plays ?? 0 : 0, date: today };
+}
+const jumpOpen = () => Boolean(store.get(dailyKey(dateKey(new Date())), null));
+const jumpHatsOwned = (total) => JUMP_HATS.filter(([need]) => total >= need);
+const jumpNextHat = (total) => JUMP_HATS.find(([need]) => total < need);
+// 고른 모자가 없으면 가장 최근에 받은 모자
+function jumpHat(d = jumpData()) {
+  const owned = jumpHatsOwned(d.total);
+  if (d.hat === 'none') return null;
+  return owned.find(([, h]) => h === d.hat)?.[1] ?? owned.at(-1)?.[1] ?? null;
+}
+
+function bonusCard() {
+  const open = jumpOpen();
+  const d = jumpData();
+  const left = JUMP_PER_DAY - d.plays;
+  const sub = !open ? '오늘의 학습을 마치면 열려요'
+    : left > 0 ? `오늘 ${left}판 남았어요${d.best ? ` · 최고 ⭐${d.best}` : ''}`
+    : '오늘은 다 했어요. 내일 또 만나요 🌙';
+  return el('section', { class: `bonus-card${open ? ' open' : ''}${open && left <= 0 ? ' rest' : ''}` },
+    el('span', { class: 'bonus-icon' }, open ? (jumpHat(d) ?? '🏃') : '🔒'),
+    el('div', { class: 'bonus-text' },
+      el('b', {}, '🎁 보너스 게임 · 쑥쑥이 점프 달리기'),
+      el('span', {}, sub)),
+    open && left > 0 ? el('button', { class: 'bonus-go', onclick: () => playJump('home') }, '▶ 하기') : null);
+}
+
+function playJump(via = 'home') {
+  if (!jumpOpen()) { toast('오늘의 학습을 마치면 열려요 🔒'); return; }
+  const d0 = jumpData();
+  if (d0.plays >= JUMP_PER_DAY) { jumpDone(d0); return; }
+  const runNo = d0.plays; // 0, 1, 2 — 판마다 조금씩 빨라짐
+  store.set(JUMP_KEY, { ...store.get(JUMP_KEY, {}), date: d0.date, plays: d0.plays + 1 });
+  sendLog({ t: 'start', game: 'jump', level: runNo, page: via });
+
+  const cv = el('canvas', { class: 'jump-canvas', 'aria-label': '쑥쑥이 점프 달리기. 화면을 누르면 점프해요' });
+  const starText = el('span', { class: 'jump-stars' }, '⭐ 0');
+  const barFill = el('div', { class: 'bar-fill' });
+  const help = el('div', { class: 'jump-help' }, '👆 화면을 누르면 점프!');
+  const wrap = el('div', { class: 'jump-wrap' }, cv, help);
+  const myScreen = mount(el('div', { class: 'screen game jump-screen' },
+    el('header', { class: 'topbar' },
+      el('button', { class: 'icon-btn', 'aria-label': '그만하기', onclick: () => stop(true) }, '✕'),
+      el('div', { class: 'bar' }, barFill),
+      starText),
+    wrap));
+  const alive = () => screenId === myScreen;
+  speak('화면을 누르면 쑥쑥이가 점프해요!');
+
+  // 쑥쑥이 그림 (꾸민 모습 그대로)
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(mascotSvg('smile', currentLook()).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" '));
+  const imgHappy = new Image();
+  imgHappy.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(mascotSvg('happy', currentLook()).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" '));
+  const hat = jumpHat(d0);
+
+  const g = cv.getContext('2d');
+  let W = 0, H = 0, ground = 0, size = 0;
+  function fit() {
+    const r = wrap.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H = r.height;
+    cv.width = W * dpr; cv.height = H * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    size = Math.max(56, Math.min(96, H * 0.2));
+    ground = H - Math.max(48, H * 0.16);
+  }
+  fit();
+  window.addEventListener('resize', fit);
+
+  const slow = reduceMotion() ? 0.8 : 1;
+  const P = { y: 0, vy: 0, onGround: true, bump: 0, happy: 0 };
+  const things = []; // { kind: 'rock' | 'star', x, y, w, h, got }
+  const pops = []; // 별을 먹을 때 떠오르는 +1
+  let t = 0, stars = 0, hits = 0, nextRock = 3, nextStar = 1.2, bg = 0, last = 0, raf = 0, over = false;
+  const speed = () => W * (0.38 + 0.05 * runNo + 0.004 * t) * slow * (P.bump > 0 ? 0.55 : 1);
+  const gravity = () => H * 3.2;
+  const jumpV = () => -Math.sqrt(2 * gravity() * size * 1.9);
+
+  function jump() {
+    if (over) return;
+    help.classList.add('hide');
+    if (!P.onGround) return;
+    P.vy = jumpV(); P.onGround = false;
+    tone([523, 784], 0.06);
+  }
+  wrap.addEventListener('pointerdown', (e) => { e.preventDefault(); jump(); });
+  const onKey = (e) => { if ((e.key === ' ' || e.key === 'ArrowUp') && alive()) { e.preventDefault(); jump(); } };
+  document.addEventListener('keydown', onKey);
+
+  function spawn(dt) {
+    nextRock -= dt; nextStar -= dt;
+    // 돌 사이 간격은 넉넉하게 (점프하고 내려올 시간 + 여유)
+    if (nextRock <= 0 && t < JUMP_SECONDS - 1.5) {
+      const h = size * (0.42 + Math.random() * 0.18);
+      things.push({ kind: 'rock', x: W + 20, y: ground - h, w: h * 1.25, h });
+      nextRock = 1.7 + Math.random() * 1.4 - runNo * 0.15;
+    }
+    if (nextStar <= 0 && t < JUMP_SECONDS - 0.5) {
+      // 땅 가까이 별 · 점프해야 닿는 별 · 돌 위 별을 섞음
+      const high = Math.random() < 0.55;
+      const n = Math.random() < 0.35 ? 3 : 1;
+      for (let k = 0; k < n; k++) {
+        things.push({ kind: 'star', x: W + 20 + k * size * 0.7, y: ground - (high ? size * 1.9 : size * 0.55), w: size * 0.5, h: size * 0.5 });
+      }
+      nextStar = 0.7 + Math.random() * 0.8;
+    }
+  }
+
+  function drawStar(cx, cy, r) {
+    g.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      const rr = k % 2 ? r * 0.45 : r;
+      g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    }
+    g.closePath();
+    g.fillStyle = '#ffd25c'; g.fill();
+    g.lineWidth = 2; g.strokeStyle = '#e9a92c'; g.stroke();
+  }
+  function drawRock(o) {
+    g.fillStyle = '#9a8f84';
+    g.beginPath();
+    g.ellipse(o.x + o.w / 2, o.y + o.h * 0.6, o.w / 2, o.h * 0.62, 0, Math.PI, 0);
+    g.lineTo(o.x + o.w, ground); g.lineTo(o.x, ground); g.closePath(); g.fill();
+    g.fillStyle = '#b8aea3';
+    g.beginPath(); g.ellipse(o.x + o.w * 0.38, o.y + o.h * 0.35, o.w * 0.14, o.h * 0.1, -0.4, 0, Math.PI * 2); g.fill();
+    if (o.hit) { g.globalAlpha = 0.5; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 1; }
+  }
+  function drawScene() {
+    // 하늘 · 구름 · 언덕 · 땅
+    g.fillStyle = '#dff1fb'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#fff';
+    for (let k = 0; k < 3; k++) {
+      const cx = ((k * W * 0.45 - bg * 0.15) % (W * 1.35) + W * 1.35) % (W * 1.35) - W * 0.2;
+      const cy = H * (0.14 + k * 0.08);
+      g.beginPath(); g.ellipse(cx, cy, size * 0.7, size * 0.28, 0, 0, Math.PI * 2); g.ellipse(cx + size * 0.4, cy - size * 0.12, size * 0.4, size * 0.26, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = '#c6e7b5';
+    for (let k = 0; k < 4; k++) {
+      const cx = ((k * W * 0.4 - bg * 0.35) % (W * 1.6) + W * 1.6) % (W * 1.6) - W * 0.3;
+      g.beginPath(); g.ellipse(cx, ground, W * 0.22, H * 0.16, 0, Math.PI, 0); g.fill();
+    }
+    g.fillStyle = '#8fcf7e'; g.fillRect(0, ground, W, H - ground);
+    g.fillStyle = '#7cbf6b';
+    for (let x = -((bg) % 40); x < W; x += 40) g.fillRect(x, ground, 20, 6);
+    g.fillStyle = '#c9a77c'; g.fillRect(0, ground + 14, W, H - ground - 14);
+  }
+
+  function frame(now) {
+    if (!alive()) { cleanup(); return; }
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
+    last = now;
+    // 첫 점프 전에는 시간이 천천히 흐름
+    t += help.classList.contains('hide') ? dt : dt * 0.25;
+    const v = speed();
+    bg += v * dt;
+    if (help.classList.contains('hide') || t > 1) spawn(dt);
+    // 쑥쑥이
+    P.vy += gravity() * dt; P.y += P.vy * dt;
+    if (P.y >= 0) { P.y = 0; P.vy = 0; P.onGround = true; }
+    P.bump = Math.max(0, P.bump - dt); P.happy = Math.max(0, P.happy - dt);
+    const px = W * 0.18, py = ground - size + P.y;
+    const box = { x: px + size * 0.2, y: py + size * 0.38, w: size * 0.6, h: size * 0.58 };
+    for (const o of things) {
+      o.x -= v * dt;
+      if (o.got || o.hit) continue;
+      const hitBox = o.kind === 'rock' ? { x: o.x + o.w * 0.15, y: o.y + o.h * 0.2, w: o.w * 0.7, h: o.h * 0.8 } : o;
+      const touch = box.x < hitBox.x + hitBox.w && box.x + box.w > hitBox.x && box.y < hitBox.y + hitBox.h && box.y + box.h > hitBox.y;
+      if (!touch) continue;
+      if (o.kind === 'star') {
+        o.got = true; stars++; P.happy = 0.4;
+        pops.push({ x: o.x, y: o.y, life: 0.7 });
+        tone([988, 1319], 0.05);
+        starText.textContent = `⭐ ${stars}`;
+      } else {
+        o.hit = true; hits++; P.bump = 0.6;
+        if (settings.missSound) tone([330, 262], 0.08);
+      }
+    }
+    while (things.length && things[0].x < -size * 2) things.shift();
+
+    drawScene();
+    for (const o of things) {
+      if (o.got) continue;
+      if (o.kind === 'star') drawStar(o.x + o.w / 2, o.y + o.h / 2 + Math.sin(t * 5 + o.x * 0.02) * 3, o.w / 2);
+      else drawRock(o);
+    }
+    // 그림자 · 쑥쑥이 · 모자
+    g.fillStyle = 'rgba(60,50,30,.18)';
+    g.beginPath(); g.ellipse(px + size / 2, ground + 4, size * 0.32 * (1 + P.y / (size * 4)), 6, 0, 0, Math.PI * 2); g.fill();
+    g.save();
+    const squash = P.onGround ? 1 + Math.sin(t * 16) * 0.03 : 1;
+    g.translate(px + size / 2, py + size);
+    if (P.bump > 0) g.rotate(Math.sin(P.bump * 30) * 0.12);
+    g.scale(1 / squash, squash);
+    const pic = P.happy > 0 || !P.onGround ? imgHappy : img;
+    if (pic.complete) g.drawImage(pic, -size / 2, -size, size, size);
+    if (hat) { g.font = `${size * 0.42}px sans-serif`; g.textAlign = 'center'; g.fillText(hat, 0, -size * 0.6); }
+    g.restore();
+    if (P.bump > 0) {
+      g.font = `bold ${size * 0.3}px Jua, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#e0795a';
+      g.fillText('앗!', px + size * 0.5, py - size * 0.15);
+    }
+    for (const p of pops) {
+      p.life -= dt; p.y -= 50 * dt;
+      g.globalAlpha = Math.max(0, p.life / 0.7);
+      g.font = `bold ${size * 0.28}px Jua, sans-serif`; g.fillStyle = '#e9a92c'; g.textAlign = 'center';
+      g.fillText('+1', p.x, p.y);
+      g.globalAlpha = 1;
+    }
+    while (pops.length && pops[0].life <= 0) pops.shift();
+
+    barFill.style.width = `${Math.min(100, (t / JUMP_SECONDS) * 100)}%`;
+    if (t >= JUMP_SECONDS) { stop(false); return; }
+    raf = requestAnimationFrame(frame);
+  }
+  // 다른 앱으로 가면 멈췄다가 돌아오면 이어서
+  const onVis = () => {
+    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; }
+    else if (!over && alive() && !raf) { last = 0; raf = requestAnimationFrame(frame); }
+  };
+  document.addEventListener('visibilitychange', onVis);
+  function cleanup() {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('resize', fit);
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVis);
+  }
+  function stop(quit) {
+    if (over) return;
+    over = true;
+    cleanup();
+    const d = jumpData();
+    const best = Math.max(d.best, stars);
+    const total = d.total + stars;
+    const newHat = JUMP_HATS.find(([need]) => d.total < need && total >= need);
+    store.set(JUMP_KEY, { ...store.get(JUMP_KEY, {}), best, total, ...(newHat ? { hat: newHat[1] } : {}) });
+    sendLog({ t: quit ? 'quit' : 'play', game: 'jump', level: runNo, score: stars });
+    if (quit && t < 3) { showHome(); return; } // 바로 나가면 결과 없이
+    jumpResult({ stars, prevBest: d.best, newBest: stars > d.best && stars > 0, newHat });
+  }
+  raf = requestAnimationFrame(frame);
+}
+
+function jumpResult({ stars, prevBest, newBest, newHat }) {
+  const d = jumpData();
+  const left = JUMP_PER_DAY - d.plays;
+  const next = jumpNextHat(d.total);
+  tone([523, 659, 784, 1047], 0.1);
+  speak(`별 ${stars}개 모았어요!${newBest ? ' 최고 기록이에요!' : ''}${newHat ? ` 새 모자 ${newHat[2]}를 받았어요!` : ''}`);
+  mount(el('div', { class: 'screen result jump-result' },
+    el('section', { class: 'result-hero' },
+      el('div', { class: 'result-level' }, '🎁 보너스 게임 · 쑥쑥이 점프 달리기'),
+      el('div', { class: 'result-mascot' }, lookMascot('happy'), jumpHat(d) ? el('span', { class: 'jump-hat' }, jumpHat(d)) : null),
+      el('div', { class: 'result-title' }, `⭐ 별 ${stars}개 모았어요!`),
+      newBest ? el('div', { class: 'result-sticker pop' }, prevBest ? `🏆 최고 기록! (전에는 ${prevBest}개)` : '🏆 첫 기록이에요!') : el('div', { class: 'jump-best' }, `최고 기록 ⭐${d.best}`),
+      newHat ? el('div', { class: 'result-mastery pop' }, el('b', {}, `${newHat[1]} 새 모자를 받았어요!`), el('span', {}, `별을 모두 ${d.total}개 모았어요. 다음 판부터 쓰고 달려요.`))
+        : next ? el('div', { class: 'jump-next' }, `${next[1]} ${next[2]}까지 별 ${next[0] - d.total}개 남았어요`) : null,
+      jumpHatPicker(d),
+      el('div', { class: 'result-actions' },
+        left > 0 ? el('button', { class: 'btn-main', onclick: () => playJump('again') }, `한 판 더 (${left}판 남음)`)
+          : el('div', { class: 'jump-rest' }, '🌙 오늘은 여기까지! 내일 학습을 마치면 또 할 수 있어요.'),
+        el('button', { class: 'btn-main alt', onclick: () => showHome() }, '처음으로')))));
+}
+
+// 받은 모자 중 골라 쓰기 (모자가 2개 이상일 때만)
+function jumpHatPicker(d) {
+  const owned = jumpHatsOwned(d.total);
+  if (owned.length < 2) return null;
+  const cur = jumpHat(d);
+  return el('div', { class: 'jump-hats', role: 'group', 'aria-label': '모자 고르기' },
+    [[0, 'none', '모자 없이'], ...owned].map(([, h, name]) => el('button', {
+      class: `jump-hat-btn${(h === 'none' ? !cur : cur === h) ? ' on' : ''}`, 'aria-label': name,
+      onclick: () => { store.set(JUMP_KEY, { ...store.get(JUMP_KEY, {}), hat: h }); jumpResultRefresh(); },
+    }, h === 'none' ? '🚫' : h)));
+}
+function jumpResultRefresh() {
+  const box = document.querySelector('.jump-hats');
+  if (box) box.replaceWith(jumpHatPicker(jumpData()) ?? el('span'));
+  const m = document.querySelector('.jump-result .jump-hat');
+  const h = jumpHat();
+  if (m) m.textContent = h ?? ''; else if (h) document.querySelector('.jump-result .result-mascot')?.append(el('span', { class: 'jump-hat' }, h));
+}
+
+function jumpDone(d) {
+  mount(el('div', { class: 'screen result jump-result' },
+    el('section', { class: 'result-hero' },
+      el('div', { class: 'result-level' }, '🎁 보너스 게임 · 쑥쑥이 점프 달리기'),
+      el('div', { class: 'result-mascot' }, lookMascot('smile')),
+      el('div', { class: 'result-title' }, '🌙 오늘은 다 했어요!'),
+      el('div', { class: 'jump-best' }, `최고 기록 ⭐${d.best} · 모은 별 ${d.total}개`),
+      el('div', { class: 'jump-rest' }, '내일 오늘의 학습을 마치면 또 할 수 있어요.'),
+      el('div', { class: 'result-actions' }, el('button', { class: 'btn-main alt', onclick: () => showHome() }, '처음으로')))));
+}
+
 /* ---------- 칭찬 스티커판 ---------- */
 // 오늘의 학습을 처음 끝낸 날마다 스티커 1개. 10개를 모을 때마다 쑥쑥이가 한 단계 자람
 const STICKERS = ['⭐', '🍓', '🐥', '🌈', '🎈', '🦋', '🍀', '🐳', '🌻', '🚗'];
@@ -4994,7 +5302,7 @@ function todayTab() {
     // 처음 온 사람: '첫 놀이 해 보기' 하나만 크게. 스티커 · 마을 · 오늘의 학습은 첫 놀이를 마친 뒤에
     ...(isNewcomer()
       ? [firstVisitCard(), levelTestLink(), voiceNotice()]
-      : [levelPicker('compact'), levelTestLink(), voiceNotice(), dailyCard(), recSection('home'), stickerCard(true), villageCard(), favSection()]),
+      : [levelPicker('compact'), levelTestLink(), voiceNotice(), dailyCard(), bonusCard(), recSection('home'), stickerCard(true), villageCard(), favSection()]),
     // 처음 온 사람은 예시 놀이, 다시 온 사람은 위의 추천 놀이가 그 자리를 대신함
     isNewcomer() ? gamePicks(4) : null,
     helperCard(),
@@ -6954,6 +7262,8 @@ function showResult(session, state) {
         el('span', {}, `서로 다른 날 ${MASTERY.times}번 연속 ${MASTERY.pct}% 넘게 맞혔어요! ${state.level < 2 ? '다음 단계를 해 볼 때예요.' : '정말 잘하고 있어요.'}`),
         levelUpButton(state.level < 2 ? `'${LEVELS[state.level + 1].name}'으로 올리기` : undefined)) : null,
       state.newSticker ? el('div', { class: 'result-sticker pop' }, `⭐ 칭찬 스티커를 받았어요! (모두 ${stickerCount()}개)`) : null,
+      session.schedule && jumpOpen() && jumpData().plays < JUMP_PER_DAY ? el('button', { class: 'bonus-unlock pop', onclick: () => { logAct('bonus'); playJump('result'); } },
+        el('small', {}, '🎁 보너스 게임이 열렸어요!'), el('b', {}, '🏃 쑥쑥이 점프 달리기')) : null,
       nextGame ? el('button', { class: 'btn-main next-game', onclick: () => { logAct('next', nextGame.id); playGame(nextGame, { via: 'next' }); } },
         el('small', {}, '▶ 다음 놀이'),
         el('b', {}, `${nextGame.icon} ${nextGame.title}`)) : null,
@@ -8361,7 +8671,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 140;
+const APP_VERSION = 141;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶

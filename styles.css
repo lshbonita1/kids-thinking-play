@@ -2752,3 +2752,28 @@ details.voice-panel[open] > summary::after { transform: rotate(90deg); }
 .rec-section .pick-head h2 { color: #a8741a; }
 .rec-sub { margin: 0 0 12px; color: #8a7a62; font-size: 15px; }
 .pick-grid.simple .rec-card .rec-why { display: block; font-style: normal; font-size: 13px; line-height: 1.35; color: #8a6a2e; background: #fff3d1; border-radius: 10px; padding: 3px 8px; }
+
+/* 오늘의 보너스 게임 (쑥쑥이 점프 달리기) */
+.bonus-card { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px 14px; border-radius: 18px; background: #f3f0ea; border: 2px dashed #ddd3c2; color: var(--muted); }
+.bonus-card.open { background: #eef8ff; border: 2px solid #bfe0f6; color: inherit; }
+.bonus-card.rest { background: #f4f1fa; border-color: #ddd3f0; }
+.bonus-icon { font-size: 30px; width: 44px; text-align: center; flex: none; }
+.bonus-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bonus-text b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 17px; }
+.bonus-text span { font-size: 14px; color: var(--muted); }
+.bonus-go { flex: none; border: 0; border-radius: 999px; padding: 10px 16px; background: #4aa3df; color: #fff; font: inherit; font-family: 'Jua', sans-serif; font-size: 17px; cursor: pointer; }
+.bonus-unlock { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; max-width: 360px; margin: 12px auto 0; padding: 12px 16px; border: 0; border-radius: 18px; background: #4aa3df; color: #fff; font: inherit; cursor: pointer; }
+.bonus-unlock b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 21px; }
+.jump-screen { display: flex; flex-direction: column; min-height: 100dvh; }
+.jump-stars { font-family: 'Jua', sans-serif; font-size: 22px; min-width: 64px; text-align: right; }
+.jump-wrap { position: relative; flex: 1; min-height: 300px; max-height: 560px; margin-top: 12px; border-radius: 22px; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.jump-canvas { display: block; width: 100%; height: 100%; }
+.jump-help { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); padding: 10px 18px; border-radius: 999px; background: rgba(255,255,255,.92); font-family: 'Jua', sans-serif; font-size: 22px; pointer-events: none; transition: opacity .3s; white-space: nowrap; }
+.jump-help.hide { opacity: 0; }
+.jump-result .result-mascot { position: relative; display: inline-block; }
+.jump-hat { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); font-size: 40px; }
+.jump-best, .jump-next { color: var(--muted); margin-top: 6px; }
+.jump-rest { padding: 12px; border-radius: 14px; background: #f4f1fa; text-align: center; }
+.jump-hats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.jump-hat-btn { width: 48px; height: 48px; border-radius: 14px; border: 2px solid var(--line, #ebe4d6); background: #fff; font-size: 26px; cursor: pointer; }
+.jump-hat-btn.on { border-color: #4aa3df; background: #eef8ff; }
