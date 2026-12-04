@@ -181,8 +181,9 @@ def page(title, desc, path, body, og_title=None, schema=''):
     </header>
 {body}
     <footer>
-      <a href="/">쑥쑥 생각놀이 홈</a> · <a href="/games/">놀이 모아 보기</a> · <a href="/faq.html">자주 묻는 질문</a> · <a href="/teacher.html">선생님 안내</a> · <a href="/guide/">안내 글</a> · <a href="/privacy.html">개인정보처리방침</a><br>
+      <a href="/">쑥쑥 생각놀이 홈</a> · <a href="/games/">놀이 모아 보기</a> · <a href="/faq.html">자주 묻는 질문</a> · <a href="/teacher.html">선생님 안내</a> · <a href="/guide/">안내 글</a> · <a href="/privacy.html">개인정보처리방침</a> · <a href="/terms.html">이용약관</a><br>
       천천히 배우는 아이를 위한 무료 그림 놀이 · 회원가입 · 광고 없음<br>
+      <small>상호 쑥쑥 생각놀이 · 대표 이상희 · 사업자등록번호 547-48-01437 · 경기도 군포시 고산로 596-15 1029-701 · 010-9123-4687 · lshbonita1@gmail.com</small><br>
       <small>고친 날 <time datetime="{TODAY}">{TODAY}</time></small>
     </footer>
   </main>
@@ -363,7 +364,7 @@ llms = [f'# 쑥쑥 생각놀이', '', f'> {DESC_HOME}', '',
         f'- [놀이 {len(games)}가지 모아 보기]({SITE}/games/): 영역별 놀이 목록과 설명',
         f'- [선생님 · 치료사 안내]({SITE}/teacher.html): 가정 연계 과제, 기록 한 장, 학습지, 보호자 안내 문구',
         f'- [자주 묻는 질문]({SITE}/faq.html): 비용, 나이, 기록 저장, 사용 방법',
-        f'- [개인정보처리방침]({SITE}/privacy.html)', '', f'## 놀이 {len(games)}가지', '']
+        f'- [개인정보처리방침]({SITE}/privacy.html)', f'- [이용약관]({SITE}/terms.html)', '', f'## 놀이 {len(games)}가지', '']
 for c in DATA['cats']:
     llms += [f'### {c["name"]}', ''] + [f'- [{games[x]["title"]}]({SITE}/games/{x}.html): {games[x]["desc"]}' for x in c['games']] + ['']
 (ROOT / 'llms.txt').write_text('\n'.join(llms), encoding='utf-8')
@@ -404,7 +405,7 @@ llms_guides = ['## 안내 글', ''] + [f"- [{o['title']}]({SITE}/guide/{o['slug'
 (ROOT / 'llms.txt').write_text((ROOT / 'llms.txt').read_text(encoding='utf-8').replace('## 주요 페이지', '\n'.join(llms_guides) + '\n## 주요 페이지', 1), encoding='utf-8')
 
 # 사이트맵
-urls = [('', '1.0', 'weekly'), ('games/', '0.8', 'weekly'), ('faq.html', '0.6', 'monthly'), ('teacher.html', '0.7', 'monthly'), ('guide/', '0.7', 'weekly')] + [(f"guide/{o['slug']}.html", '0.8', 'monthly') for o in GUIDES] + [(f'games/{g}.html', '0.7', 'monthly') for g in games] + [('privacy.html', '0.3', 'yearly')]
+urls = [('', '1.0', 'weekly'), ('games/', '0.8', 'weekly'), ('faq.html', '0.6', 'monthly'), ('teacher.html', '0.7', 'monthly'), ('guide/', '0.7', 'weekly')] + [(f"guide/{o['slug']}.html", '0.8', 'monthly') for o in GUIDES] + [(f'games/{g}.html', '0.7', 'monthly') for g in games] + [('privacy.html', '0.3', 'yearly'), ('terms.html', '0.3', 'yearly')]
 (ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   ''.join(f'  <url><loc>{SITE}/{u}</loc><lastmod>{TODAY}</lastmod><changefreq>{f}</changefreq><priority>{p}</priority></url>\n' for u, p, f in urls) + '</urlset>\n')
 print(f'놀이 페이지 {len(games)}개 · 모아 보기 · 사이트맵 {len(urls)}개 주소')

@@ -23,6 +23,7 @@
 - [선생님 · 치료사 안내](https://ssukssuknori.app/teacher.html): 가정 연계 과제, 기록 한 장, 학습지, 보호자 안내 문구
 - [자주 묻는 질문](https://ssukssuknori.app/faq.html): 비용, 나이, 기록 저장, 사용 방법
 - [개인정보처리방침](https://ssukssuknori.app/privacy.html)
+- [이용약관](https://ssukssuknori.app/terms.html)
 
 ## 놀이 58가지
 
