@@ -4995,7 +4995,7 @@ function playJump(via = 'home') {
     g.scale(1 / squash, squash);
     const pic = P.happy > 0 || !P.onGround ? imgHappy : img;
     if (pic.complete) g.drawImage(pic, -size / 2, -size, size, size);
-    if (hat) { g.font = `${size * 0.42}px sans-serif`; g.textAlign = 'center'; g.fillText(hat, 0, -size * 0.6); }
+    if (hat) { g.fillStyle = '#000'; g.font = `${size * 0.42}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(hat, 0, -size * 0.74); g.textBaseline = 'alphabetic'; }
     g.restore();
     if (P.bump > 0) {
       g.font = `bold ${size * 0.3}px Jua, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#e0795a';
