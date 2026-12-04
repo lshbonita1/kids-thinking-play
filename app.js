@@ -4792,7 +4792,7 @@ const JUMP_KEY = 'jumpRun';
 const JUMP_PER_DAY = 3;
 const JUMP_SECONDS = 40;
 // 모은 별(모든 판 합계)로 열리는 모자. 첫 모자는 금방, 그다음은 천천히
-const JUMP_HATS = [[30, '🧢', '야구 모자'], [80, '👑', '왕관'], [150, '🎀', '리본'], [250, '🎩', '신사 모자'], [400, '🌸', '꽃 머리띠'], [600, '🐰', '토끼 귀']];
+const JUMP_HATS = [[40, '🧢', '야구 모자'], [150, '👑', '왕관'], [300, '🎀', '리본'], [500, '🎩', '신사 모자'], [800, '🌸', '꽃 머리띠'], [1200, '🐰', '토끼 귀']];
 
 function jumpData() {
   const d = store.get(JUMP_KEY, {});
@@ -4893,14 +4893,17 @@ function playJump(via = 'home') {
     if (nextRock <= 0 && t < JUMP_SECONDS - 1.5) {
       const h = size * (0.42 + Math.random() * 0.18);
       things.push({ kind: 'rock', x: W + 20, y: ground - h, w: h * 1.25, h });
+      // 바로 옆 낮은 별은 돌 위로 올려서 겹쳐 보이지 않게
+      for (const o of things) if (o.kind === 'star' && o.low && o.x > W - size * 1.6) { o.y = ground - size * 1.9; o.low = false; }
       nextRock = 1.7 + Math.random() * 1.4 - runNo * 0.15;
     }
     if (nextStar <= 0 && t < JUMP_SECONDS - 0.5) {
       // 땅 가까이 별 · 점프해야 닿는 별 · 돌 위 별을 섞음
-      const high = Math.random() < 0.55;
+      const nearRock = things.some((o) => o.kind === 'rock' && o.x > W - size * 2.5);
+      const high = nearRock || Math.random() < 0.55;
       const n = Math.random() < 0.35 ? 3 : 1;
       for (let k = 0; k < n; k++) {
-        things.push({ kind: 'star', x: W + 20 + k * size * 0.7, y: ground - (high ? size * 1.9 : size * 0.55), w: size * 0.5, h: size * 0.5 });
+        things.push({ kind: 'star', low: !high, x: W + 20 + k * size * 0.7, y: ground - (high ? size * 1.9 : size * 0.55), w: size * 0.5, h: size * 0.5 });
       }
       nextStar = 0.7 + Math.random() * 0.8;
     }
@@ -8671,7 +8674,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 142;
+const APP_VERSION = 143;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
