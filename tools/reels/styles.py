@@ -356,6 +356,14 @@ CAROUSELS = {
     dict(kind='shot', title='🎈 숨 쉬기', img='help_breath.png', sub='속상할 때 풍선과 함께<br>천천히 숨을 쉬어요', bg='#fdeef0'),
     dict(kind='cta', title='모두 무료예요', sub='오늘 탭 → 🧰 생활 도우미<br>회원가입 · 광고 없이 바로 써요', bg='#fff7ec'),
   ],
+  '44_bonus': [
+    dict(kind='cover', tag='🎁 새로 생겼어요', emoji='🏃🌻', title='오늘의 학습을 다 하면<br>보너스 게임이 열려요', sub='점프 달리기 · 쑥쑥 정원<br>옆으로 넘겨 보세요 👉', bg='#eef8ff'),
+    dict(kind='shot', title='학습을 마치면 🔓 열려요', img='bonus_home.png', sub='오늘의 학습 10문제(5분 정도)를<br>끝낸 날에만 열리는 작은 보상', bg='#fff7ec'),
+    dict(kind='shot', title='🏃 점프 달리기', img='bonus_jump2.png', sub='화면을 누르면 점프! 별을 모아요<br>돌에 부딪혀도 지는 건 없어요', bg='#e8f4fb'),
+    dict(kind='shot', title='⭐ 최고 기록 깨기', img='bonus_result.png', sub='한 판 40초 · 하루 3판에서 끝나요<br>별을 모으면 쑥쑥이 모자가 생겨요', bg='#fff7e3'),
+    dict(kind='shot', title='🌻 쑥쑥 정원', img='bonus_garden.png', sub='모은 별로 씨앗을 심고 하루 한 번 물 주기<br>3일이면 꽃이 펴요 · 시들지 않아요', bg='#eaf6ee'),
+    dict(kind='cta', title='내일도 하고 싶어지는<br>작은 보상', sub='오늘 탭 → 오늘의 학습 → 🎁 보너스<br>무료 · 회원가입 · 광고 없음', bg='#eef8ff'),
+  ],
 }
 
 if __name__ == '__main__':
