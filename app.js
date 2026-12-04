@@ -5162,7 +5162,7 @@ function showGarden(via = 'home') {
     const full = d.pots.every((p) => p && p.stage >= 3);
     const watered = gardenWateredToday(d);
     const growing = gardenGrowing(d);
-    root.replaceChildren(
+    root.replaceChildren(...[
       el('header', { class: 'topbar' },
         el('button', { class: 'icon-btn', 'aria-label': '돌아가기', onclick: () => showHome() }, '←'),
         el('h1', { class: 'garden-title' }, '🌻 쑥쑥 정원'),
@@ -5200,7 +5200,7 @@ function showGarden(via = 'home') {
       d.album.length ? el('section', { class: 'garden-album' },
         el('h2', {}, `📸 정원 앨범 · ${d.album.length}개`),
         el('div', { class: 'album-row' }, d.album.map((g) => el('span', { class: 'album-item' }, g.map((s) => gardenSeed(s)?.[1] ?? '🌼').join(''))))) : null,
-      picking != null ? seedSheet(wallet) : null);
+      picking != null ? seedSheet(wallet) : null].filter(Boolean));
   };
 
   function seedSheet(wallet) {
@@ -8823,7 +8823,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 144;
+const APP_VERSION = 145;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
