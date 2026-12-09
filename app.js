@@ -5457,7 +5457,7 @@ function todayTab() {
       : [levelPicker('compact'), levelTestLink(), voiceNotice(), dailyCard(), bonusCard(), recSection('home'), stickerCard(true), villageCard(), favSection()]),
     // 처음 온 사람은 예시 놀이, 다시 온 사람은 위의 추천 놀이가 그 자리를 대신함
     isNewcomer() ? gamePicks(4) : null,
-    helperCard(),
+    helperCard(true),
     el('footer', { class: 'home-foot' },
       // 의견 · 공유 · 질문 · 소개를 한 줄 버튼으로
       el('nav', { class: 'quick-row', 'aria-label': '더 보기' },
@@ -6316,16 +6316,21 @@ function talkTab() {
 }
 
 /* ---------- 생활 도우미: 그림 이야기 · 먼저 다음 · 숨 쉬기 ---------- */
-function helperCard() {
-  return el('section', { class: 'helper-card' },
-    el('h2', {}, '🧰 생활 도우미'),
-    el('div', { class: 'helper-grid' },
+// folded: 오늘 탭에서는 한 줄로 접어 두고 누르면 펼침 (말하기 탭에는 펼친 채로 있어서 첫 화면을 가볍게)
+function helperCard(folded = false) {
+  const grid = el('div', { class: 'helper-grid' },
       el('button', { class: 'helper-btn', style: '--c:#fdeccf', onclick: () => showStories() }, el('span', {}, '📖'), el('b', {}, '그림 이야기')),
       el('button', { class: 'helper-btn', style: '--c:#dbeefd', onclick: showFirstThen }, el('span', {}, '➡️'), el('b', {}, '먼저 · 다음')),
       el('button', { class: 'helper-btn', style: '--c:#e3f3e6', onclick: showBreathing }, el('span', {}, '🎈'), el('b', {}, '숨 쉬기')),
       el('button', { class: 'helper-btn', style: '--c:#fde2e2', onclick: showRewardPicker }, el('span', {}, '🎁'), el('b', {}, '다 하면 뭐 할까?')),
       el('button', { class: 'helper-btn', style: '--c:#e8e1f6', onclick: showReport }, el('span', {}, '📋'), el('b', {}, '기록 한 장')),
-      el('button', { class: 'helper-btn', style: '--c:#f5ecd3', onclick: () => showWorksheets() }, el('span', {}, '🖨️'), el('b', {}, '종이 학습지'))));
+      el('button', { class: 'helper-btn', style: '--c:#f5ecd3', onclick: () => showWorksheets() }, el('span', {}, '🖨️'), el('b', {}, '종이 학습지')));
+  if (folded) {
+    return el('details', { class: 'helper-card folded' },
+      el('summary', {}, el('b', {}, '🧰 생활 도우미'), el('span', {}, '그림 이야기 · 먼저 · 다음 · 숨 쉬기 · 학습지')),
+      grid);
+  }
+  return el('section', { class: 'helper-card' }, el('h2', {}, '🧰 생활 도우미'), grid);
 }
 
 function toolScreen(title, ...kids) {
@@ -8823,7 +8828,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 145;
+const APP_VERSION = 146;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
@@ -8866,7 +8871,13 @@ async function checkForUpdate() {
 }
 
 countVisitDay();
-showHome();
+// 새로 열면 늘 '오늘' 탭으로 (예전에 마지막으로 본 탭이 설정이면 처음 화면이 설정으로 보였음)
+// 같은 창 안에서 새 버전으로 다시 불러올 때만 보던 탭을 그대로 둠
+{
+  let opened = false;
+  try { opened = sessionStorage.getItem('homeOpened') === '1'; sessionStorage.setItem('homeOpened', '1'); } catch {}
+  showHome(opened ? undefined : 'today');
+}
 logVisit();
 openFromLink();
 checkForUpdate();

@@ -608,7 +608,8 @@ path.dl-line { fill: none; stroke-linejoin: round; }
 .order-caption { color: var(--ink); font-size: clamp(calc(12px * var(--k)), 3.6vw, calc(15px * var(--k))); line-height: 1.15; white-space: nowrap; }
 
 /* ---------- 아래 메뉴 (오늘 / 놀이 / 기록 / 설정) ---------- */
-.screen.home { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* 아래 메뉴(약 80px)에 마지막 내용이 가리지 않게 넉넉히 */
+.screen.home { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 .tab-bar {
   position: fixed;
   left: 50%;
@@ -2832,3 +2833,13 @@ details.voice-panel[open] > summary::after { transform: rotate(90deg); }
 .seed.locked { opacity: .45; cursor: default; }
 .seed-note { margin: 12px 0 0; color: var(--muted); font-size: 14px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .pot-visitor, .garden-bed.watering .pot-plant, .garden-bed.watering .pot::before { animation: none; } }
+
+/* 오늘 탭: 생활 도우미 접기 */
+.helper-card.folded { margin-top: 22px; border: 2px solid var(--line); border-radius: 18px; background: var(--card); }
+.helper-card.folded summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.helper-card.folded summary::-webkit-details-marker { display: none; }
+.helper-card.folded summary::after { content: '펼치기 ▾'; margin-left: auto; color: var(--muted); font-size: 14px; }
+.helper-card.folded[open] summary::after { content: '접기 ▴'; }
+.helper-card.folded summary b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 19px; }
+.helper-card.folded summary span { color: var(--muted); font-size: 14px; }
+.helper-card.folded .helper-grid { padding: 0 12px 14px; }
