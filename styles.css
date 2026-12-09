@@ -2843,3 +2843,35 @@ details.voice-panel[open] > summary::after { transform: rotate(90deg); }
 .helper-card.folded summary b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 19px; }
 .helper-card.folded summary span { color: var(--muted); font-size: 14px; }
 .helper-card.folded .helper-grid { padding: 0 12px 14px; }
+
+/* 보호자 잠금: 꾹 누르는 동안 버튼 둘레가 차오름 */
+.lockable { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.lockable.holding { animation: hold-fill 2s linear forwards; }
+@keyframes hold-fill { from { box-shadow: inset 0 0 0 0 rgba(74, 163, 223, .35); } to { box-shadow: inset 0 0 0 40px rgba(74, 163, 223, .35); } }
+.tab-btn.lockable .tab-icon { filter: none; opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .lockable.holding { animation: none; box-shadow: inset 0 0 0 40px rgba(74, 163, 223, .35); } }
+
+/* 목적별 코스 */
+.course-section { margin: 18px 0; }
+.course-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.course-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 14px 14px 12px; border: 2px solid var(--line); border-radius: 18px; background: var(--c); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.course-icon { font-size: 30px; line-height: 1.1; }
+.course-card b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 19px; }
+.course-desc { font-size: 13px; color: var(--muted); }
+.course-games { margin-top: 6px; font-size: 18px; letter-spacing: 2px; }
+.course-done { position: absolute; top: 10px; right: 10px; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #fff; }
+
+/* 좋아하는 놀이 표시 (누르는 버튼이 아니라 표시만) */
+.fav-mark { position: absolute; top: 8px; right: 10px; font-size: 16px; pointer-events: none; }
+.pick-card { position: relative; }
+
+/* 말하기 탭: 홈 화면 추가 안내 */
+.talk-install { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; padding: 10px 12px; border-radius: 14px; background: #eef8ff; font-size: 14px; }
+.talk-install span { flex: 1; min-width: 0; word-break: keep-all; }
+.talk-install .pill-btn { flex: none; }
+
+/* 기록 옮기기 */
+.backup-status:empty { display: none; }
+.backup-status { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #fff7e3; }
+.backup-ask { display: flex; gap: 8px; margin-top: 8px; }
+.pill-btn.alt { background: #fff; }
