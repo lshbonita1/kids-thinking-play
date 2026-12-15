@@ -2875,3 +2875,18 @@ details.voice-panel[open] > summary::after { transform: rotate(90deg); }
 .backup-status { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #fff7e3; }
 .backup-ask { display: flex; gap: 8px; margin-top: 8px; }
 .pill-btn.alt { background: #fff; }
+
+/* 읽어 주는 동안: 🔊 단추가 ⏹로 바뀌고 반짝임 (누르면 멈춤) */
+body.tts-on .speak-btn { background: #4aa3df; color: #fff; box-shadow: 0 0 0 4px rgba(74, 163, 223, .25); animation: tts-pulse 1.2s ease-in-out infinite; }
+@keyframes tts-pulse { 50% { box-shadow: 0 0 0 9px rgba(74, 163, 223, .12); } }
+@media (prefers-reduced-motion: reduce) { body.tts-on .speak-btn { animation: none; } }
+
+/* 짝 맞추기: 남은 짝 */
+.flip-left { margin: 6px auto 0; text-align: center; color: var(--muted); font-size: 16px; }
+
+/* 결과 화면: 다음에 할 일 */
+.result-next { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; }
+.result-next > b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 18px; }
+.result-next .bonus-unlock { margin: 0 auto; }
+.bonus-unlock.garden { background: #5bb36a; }
+.result-next-sub { color: var(--muted); font-size: 15px; text-align: center; }

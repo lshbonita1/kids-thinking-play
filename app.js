@@ -180,6 +180,13 @@ function speak(text, force = false) {
   u.rate = settings.rate;
   u.pitch = settings.pitch;
   u.volume = 0.9;
+  // 읽는 동안 🔊 단추가 ⏹(멈추기)로 바뀌어 반짝임. 끝나거나 멈추면 되돌림
+  u.onstart = () => ttsState(true);
+  u.onend = () => ttsState(false);
+  u.onerror = (e) => { ttsState(false); if (!['interrupted', 'canceled'].includes(e.error)) ttsHelpOnce(); };
+  clearTimeout(ttsTimer);
+  ttsTimer = setTimeout(() => { if (!speechSynthesis.speaking) ttsState(false); }, 3000 + String(text).length * 260 / settings.rate);
+  if (ttsProblem()) ttsHelpOnce();
   // 아이패드에서 음성이 '일시 정지' 상태로 멈춰 있는 경우가 있어 풀어 줌
   speechSynthesis.resume();
   if (speechSynthesis.speaking || speechSynthesis.pending) {
@@ -189,6 +196,39 @@ function speak(text, force = false) {
   } else {
     speechSynthesis.speak(u);
   }
+}
+
+let ttsTimer = 0;
+function ttsState(on) {
+  document.body.classList.toggle('tts-on', on);
+  document.querySelectorAll('.speak-btn').forEach((b) => {
+    b.textContent = on ? '⏹' : '🔊';
+    b.setAttribute('aria-label', on ? '읽기 멈추기' : '다시 듣기');
+  });
+}
+function stopSpeak() {
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  clearTimeout(ttsTimer);
+  ttsState(false);
+}
+// 읽어 주기가 안 되는 이유 (목소리 목록을 아직 못 받았으면 알 수 없어서 null)
+function ttsProblem() {
+  if (!('speechSynthesis' in window)) return '이 브라우저는 읽어 주기를 지원하지 않아요. 크롬이나 사파리로 열어 주세요.';
+  if (speechSynthesis.getVoices().length && !koreanVoices().length) return '이 기기에 한국어 음성이 없어요. 기기 설정 → 텍스트 음성 변환에서 한국어 음성을 받아 주세요.';
+  return null;
+}
+// 놀이 중에는 한 번만 알려 줌 (같은 창에서 되풀이하지 않게)
+function ttsHelpOnce() {
+  try { if (sessionStorage.getItem('ttsHelp')) return; sessionStorage.setItem('ttsHelp', '1'); } catch {}
+  toast(`🔇 ${ttsProblem() ?? '말소리가 나지 않았어요. 무음 모드를 끄고 볼륨을 올려 주세요.'}`);
+}
+// 🔊 단추: 읽는 중이면 멈추고, 아니면 다시 읽음. 소리가 꺼져 있거나 안 되는 기기면 이유를 알려 줌
+function speakToggle(text) {
+  if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) { stopSpeak(); return; }
+  if (!settings.sound) { toast('🔇 소리가 꺼져 있어요. 설정 → 🔊 소리를 켜 주세요.'); return; }
+  const problem = ttsProblem();
+  if (problem) { toast(`🔇 ${problem}`); return; }
+  speak(text);
 }
 
 // 태블릿·휴대폰은 화면을 한 번 만진 뒤에야 소리를 낼 수 있어서, 첫 터치 때 소리를 켜 둠
@@ -271,7 +311,7 @@ function prompt(text, say = true) {
   if (say) speak(text);
   return el('div', { class: 'prompt' },
     el('span', {}, text),
-    el('button', { class: 'speak-btn', 'aria-label': '다시 듣기', onclick: () => speak(text) }, '🔊'),
+    el('button', { class: 'speak-btn', 'aria-label': '다시 듣기', onclick: () => speakToggle(text) }, '🔊'),
   );
 }
 
@@ -670,6 +710,7 @@ const linesGame = {
     // 아이가 손으로 그린 선: 그린 자국(points)을 그대로 보여 주고, 채점은 시작 점과 끝 점으로 함
     const strokes = []; // [{ line: [시작 점, 끝 점], points: [[x, y], ...] }]
     let drawing = null; // 지금 그리고 있는 선 { from, points }
+    let tapFrom = null; // 톡 누른 첫 점 (다음에 다른 점을 톡 누르면 선이 생김)
 
     const left = dotBoard('mid');
     left.draw(original, 'orig');
@@ -682,7 +723,7 @@ const linesGame = {
       el('div', { class: 'compare' },
         el('div', { class: 'compare-col' }, '원본', left.node),
         el('div', { class: 'compare-col' }, '내 답', right.node)),
-      el('div', { class: 'draw-tip' }, '점에서 점까지 손가락으로 그려요'),
+      el('div', { class: 'draw-tip' }, '점에서 점까지 손가락으로 그려요 · 점을 톡, 다른 점을 톡 눌러도 돼요'),
       el('div', { class: 'btn-row' }, resetBtn, doneBtn),
     );
 
@@ -691,7 +732,7 @@ const linesGame = {
 
     function refresh() {
       right.drawPaths(strokes.map((st) => st.points), 'mine');
-      right.dots.forEach((d, k) => d.classList.toggle('sel', drawing?.from === k));
+      right.dots.forEach((d, k) => d.classList.toggle('sel', (drawing?.from ?? tapFrom) === k));
       resetBtn.disabled = strokes.length === 0;
       doneBtn.disabled = strokes.length === 0;
       if (rec.missed) {
@@ -704,6 +745,17 @@ const linesGame = {
       const k = right.nearest(...right.toBoard(e));
       if (k == null) return;
       e.preventDefault();
+      if (tapFrom != null && k !== tapFrom) {
+        const from = tapFrom;
+        tapFrom = null;
+        const key = canJoin(from, k) ? lineKey([from, k]) : null;
+        if (key && !strokes.some((st) => lineKey(st.line) === key)) {
+          strokes.push({ line: [from, k], points: [dotXY(from), dotXY(k)] });
+          tone([760], 0.06);
+        }
+        refresh();
+        return;
+      }
       right.node.setPointerCapture(e.pointerId);
       drawing = { from: k, points: [dotXY(k)] };
       tone([600], 0.05);
@@ -727,6 +779,8 @@ const linesGame = {
       right.livePath(null);
       // 다른 점에서 손을 떼면 선이 생기고, 아니면 그린 자국은 사라짐
       const to = right.nearest(...right.toBoard(e));
+      // 같은 점에서 떼면(톡) 그 점을 골라 둠
+      tapFrom = to === from ? (tapFrom === from ? null : from) : null;
       const key = canJoin(from, to) ? lineKey([from, to]) : null;
       if (key && !strokes.some((st) => lineKey(st.line) === key)) {
         points.push(dotXY(to));
@@ -745,6 +799,7 @@ const linesGame = {
     // 그린 선을 모두 지우고 처음부터 다시
     function reset() {
       strokes.length = 0;
+      tapFrom = null;
       tone([440], 0.06);
       refresh();
     }
@@ -1019,7 +1074,7 @@ const FLIP_PEEK = [3000, 2500, 2000];
 const flipGame = {
   id: 'flip',
   title: '짝 맞추기',
-  desc: '같은 그림 두 장을 찾아요',
+  desc: '카드를 두 장씩 뒤집어 같은 그림을 찾아요',
   skill: '기억력 · 집중력',
   icon: '🃏',
   color: '#e6dcf5',
@@ -1044,11 +1099,11 @@ const flipGame = {
     }, cards);
     ctx.stage.append(title, grid);
 
-    title.replaceChildren(prompt('잘 보고 기억해요!'));
+    title.replaceChildren(prompt('카드가 어디에 있는지 잘 보고 기억해요'));
     ctx.later(() => {
       cards.forEach((c) => c.classList.remove('open'));
       busy = false;
-      title.replaceChildren(prompt('같은 그림을 찾아요!'));
+      title.replaceChildren(prompt('카드를 두 장 눌러 뒤집어요. 같은 그림이면 짝이에요!'), el('div', { class: 'flip-left' }, `찾을 짝 ${pairs}개`));
     }, FLIP_PEEK[ctx.level]);
 
     function flip(k) {
@@ -1065,6 +1120,7 @@ const flipGame = {
         cards[a].classList.add('matched');
         cards[b].classList.add('matched');
         tone([700, 1000], 0.08);
+        title.querySelector('.flip-left')?.replaceChildren(matched + 1 < pairs ? `✅ 짝을 찾았어요! 남은 짝 ${pairs - matched - 1}개` : '✅ 다 찾았어요!');
         if (++matched === pairs) {
           rec.done = true;
           busy = true;
@@ -1073,6 +1129,7 @@ const flipGame = {
       } else {
         rec.misses++;
         busy = true;
+        title.querySelector('.flip-left')?.replaceChildren(`다른 그림이에요. 다시 덮이면 또 찾아봐요 (남은 짝 ${pairs - matched}개)`);
         ctx.later(() => {
           cards[a].classList.remove('open');
           cards[b].classList.remove('open');
@@ -1741,7 +1798,7 @@ const traceGame = {
     ctx.stage.append(
       prompt('길을 따라 끌어 가요'),
       board,
-      el('div', { class: 'draw-tip' }, '손가락으로 꾹 누르고 천천히 끌어요'),
+      el('div', { class: 'draw-tip' }, '손가락으로 꾹 누르고 천천히 끌어요 · 친구 앞의 길을 톡톡 눌러도 가요'),
     );
 
     const toBoard = (e) => {
@@ -1785,7 +1842,16 @@ const traceGame = {
     board.addEventListener('pointerdown', (e) => {
       if (rec.done) return;
       const [x, y] = toBoard(e);
-      if (Math.hypot(samples[at].x - x, samples[at].y - y) > Math.max(45, road)) return;
+      if (Math.hypot(samples[at].x - x, samples[at].y - y) > Math.max(45, road)) {
+        // 끌기 어려우면 친구 바로 앞의 길을 톡톡 눌러서 가도 됨
+        let best = -1, bd = Infinity;
+        for (let k = at + 1; k <= Math.min(samples.length - 1, at + 15); k++) {
+          const dist = Math.hypot(samples[k].x - x, samples[k].y - y);
+          if (dist < bd) { bd = dist; best = k; }
+        }
+        if (best >= 0 && bd <= road / 2 + 18) { e.preventDefault(); mover.classList.remove('wiggle'); move(samples[best].x, samples[best].y); }
+        return;
+      }
       e.preventDefault();
       board.setPointerCapture(e.pointerId);
       dragging = true;
@@ -1839,7 +1905,7 @@ function dragSortRound(ctx, { say, items, baskets, keyOf, render, rec }) {
   ctx.stage.append(
     prompt(say),
     el('div', { class: 'sort-pieces', style: `--t:${SORT_TILE}` }, pieces),
-    el('div', { class: 'draw-tip sort-tip' }, '👇 그림을 끌어서 바구니에 쏙!'),
+    el('div', { class: 'draw-tip sort-tip' }, '👇 그림을 끌어서 바구니에 쏙! (끌기 어려우면 그림을 톡, 바구니를 톡)'),
     el('div', { class: 'baskets', style: `grid-template-columns:repeat(${baskets.length},1fr)` }, boxes),
   );
 
@@ -2360,6 +2426,7 @@ const puzzleGame = {
       prompt('조각을 옮겨 그림을 완성해요'),
       board,
       el('div', { class: 'puzzle-pieces', style: `--p:calc(${PUZZLE_SIZE} * .8)` }, pieces),
+      el('div', { class: 'draw-tip' }, '👆 조각을 끌어서 놓거나, 조각을 톡 누르고 자리를 톡 눌러요'),
     );
 
     const hit = (node, e) => {
@@ -4016,7 +4083,7 @@ const catchGame = {
     };
     newFruit();
     setTimeout(tick, 33);
-    ctx.stage.append(prompt(`과일을 ${need}개 받아요. 바구니를 끌어요`), arena, counter,
+    ctx.stage.append(prompt(`과일을 ${need}개 받아요. 바구니를 끌거나 ◀ ▶를 눌러요`), arena, counter,
       el('div', { class: 'btn-row' },
         el('button', { class: 'btn-main alt', onclick: () => setB(bx - 14) }, '◀ 왼쪽'),
         el('button', { class: 'btn-main alt', onclick: () => setB(bx + 14) }, '오른쪽 ▶')));
@@ -6130,6 +6197,7 @@ function settingsTab() {
     el('section', { class: 'panel' },
       el('h2', { class: 'panel-title' }, '🔒 아이 혼자 쓸 때'),
       switchRow('parentLock', '🔒 보호자 잠금', '켜면 놀이 중 나가기(✕) · 패스, 기록 · 설정 메뉴를 2초 동안 꾹 눌러야 열려요')),
+    backupPanel(),
     el('section', { class: 'panel' },
       el('h2', { class: 'panel-title' }, '🧩 우리 아이에게 맞추기'),
       switchRow('autoHint', '💡 기다리면 힌트', '8초 동안 누르지 않으면 정답이 반짝여요'),
@@ -6160,7 +6228,6 @@ function settingsTab() {
         el('span', {}, '🌱 쑥쑥 생각놀이 소개'), el('span', {}, '›')),
       el('button', { class: 'more-games', onclick: () => showGuide('howto') },
         el('span', {}, '📖 사용 방법'), el('span', {}, '›'))),
-    backupPanel(),
   ];
 }
 
@@ -6654,7 +6721,7 @@ function showStories(story = null, page = 0) {
     el('section', { class: 'story-page' },
       el('div', { class: 'story-scene pop' }, icon),
       el('p', { class: 'story-text' }, text),
-      el('button', { class: 'speak-btn', 'aria-label': '다시 듣기', onclick: () => speak(text) }, '🔊')),
+      el('button', { class: 'speak-btn', 'aria-label': '다시 듣기', onclick: () => speakToggle(text) }, '🔊')),
     el('div', { class: 'story-dots' }, story.pages.map((_, k) => el('i', { class: k === page ? 'on' : '' }))),
     el('div', { class: 'btn-row' },
       el('button', { class: 'btn-main alt', disabled: page === 0, onclick: () => showStories(story, page - 1) }, '◀ 앞으로'),
@@ -7568,8 +7635,7 @@ function showResult(session, state) {
         el('span', {}, `서로 다른 날 ${MASTERY.times}번 연속 ${MASTERY.pct}% 넘게 맞혔어요! ${state.level < 2 ? '다음 단계를 해 볼 때예요.' : '정말 잘하고 있어요.'}`),
         levelUpButton(state.level < 2 ? `'${LEVELS[state.level + 1].name}'으로 올리기` : undefined)) : null,
       state.newSticker ? el('div', { class: 'result-sticker pop' }, `⭐ 칭찬 스티커를 받았어요! (모두 ${stickerCount()}개)`) : null,
-      session.schedule && !session.course && jumpOpen() && jumpData().plays < JUMP_PER_DAY ? el('button', { class: 'bonus-unlock pop', onclick: () => { logAct('bonus'); playJump('result'); } },
-        el('small', {}, '🎁 보너스 게임이 열렸어요!'), el('b', {}, '🏃 쑥쑥이 점프 달리기')) : null,
+      resultNext(session, logAct),
       nextGame ? el('button', { class: 'btn-main next-game', onclick: () => { logAct('next', nextGame.id); playGame(nextGame, { via: 'next' }); } },
         el('small', {}, '▶ 다음 놀이'),
         el('b', {}, `${nextGame.icon} ${nextGame.title}`)) : null,
@@ -7603,6 +7669,30 @@ function showResult(session, state) {
           r.game.review(r));
       })),
   ));
+}
+
+// 결과 화면의 '다음에 할 일' (오늘의 학습 · 코스). 한 가지 놀이는 '다음 놀이' 단추가 따로 있음
+function resultNext(session, logAct) {
+  if (!session.schedule) return null;
+  if (session.course) {
+    return el('div', { class: 'result-next' },
+      el('b', {}, '👉 다음에 할 일'),
+      el('button', { class: 'bonus-unlock', onclick: () => { logAct('courses'); showHome('games'); } },
+        el('small', {}, '다른 코스도 해 볼까요?'), el('b', {}, '🎯 다른 코스 고르기')),
+      jumpOpen() ? null : el('span', { class: 'result-next-sub' }, '🎁 오늘의 학습을 마치면 보너스 게임이 열려요'));
+  }
+  if (!jumpOpen()) return null;
+  const left = JUMP_PER_DAY - jumpData().plays;
+  const g = gardenData();
+  const water = !gardenWateredToday(g) && gardenGrowing(g);
+  const items = [
+    left > 0 ? el('button', { class: 'bonus-unlock pop', onclick: () => { logAct('bonus'); playJump('result'); } },
+      el('small', {}, `🎁 보너스 게임이 열렸어요! (${left}판 남음)`), el('b', {}, '🏃 쑥쑥이 점프 달리기')) : null,
+    el('button', { class: `bonus-unlock garden${left > 0 ? '' : ' pop'}`, onclick: () => { logAct('garden'); showGarden('result'); } },
+      el('small', {}, water ? '💧 오늘 물 주기가 남았어요' : '씨앗을 심고 꽃을 키워요'), el('b', {}, '🌻 쑥쑥 정원')),
+  ];
+  return el('div', { class: 'result-next' }, el('b', {}, '👉 다음에 할 일'), ...items.filter(Boolean),
+    left > 0 || water ? null : el('span', { class: 'result-next-sub' }, '🌙 오늘 할 일을 다 했어요. 내일 또 만나요!'));
 }
 
 /* ---------- 오늘의 학습 자랑 카드 (가족 단톡방 · 선생님께 보내기) ---------- */
@@ -8152,7 +8242,7 @@ function playScene(scene) {
       SCENE_BACKDROPS[scene.id] ? svgArt(SCENE_BACKDROPS[scene.id], '0 0 360 110', 'scene-backdrop', 'xMidYMid slice') : null,
       el('div', { class: 'scene-bubble' }, hero(k === 0 ? 'smile' : 'happy', 'bubble-hero'),
         el('div', { class: 'bubble-text' }, el('span', {}, step.say),
-          el('button', { class: 'speak-btn', 'aria-label': '다시 듣기', onclick: () => speak(step.say) }, '🔊'))),
+          el('button', { class: 'speak-btn', 'aria-label': '다시 듣기', onclick: () => speakToggle(step.say) }, '🔊'))),
       el('div', { class: 'scene-card scene-in' }, step.view(done, alive))].filter(Boolean));
   }
   show();
@@ -8977,7 +9067,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 147;
+const APP_VERSION = 148;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
