@@ -181,9 +181,16 @@ function speak(text, force = false) {
   u.pitch = settings.pitch;
   u.volume = 0.9;
   // 읽는 동안 🔊 단추가 ⏹(멈추기)로 바뀌어 반짝임. 끝나거나 멈추면 되돌림
-  u.onstart = () => ttsState(true);
   u.onend = () => ttsState(false);
-  u.onerror = (e) => { ttsState(false); if (!['interrupted', 'canceled'].includes(e.error)) ttsHelpOnce(); };
+  u.onerror = (e) => {
+    ttsState(false);
+    if (['interrupted', 'canceled'].includes(e.error)) return;
+    try { sessionStorage.setItem('ttsFailed', '1'); } catch {}
+    const p = document.querySelector('.prompt');
+    if (p && !document.querySelector('.tts-warn')) p.after(el('p', { class: 'tts-warn', role: 'status' }, ttsWarnText()));
+    ttsHelpOnce();
+  };
+  u.onstart = () => { ttsState(true); try { sessionStorage.removeItem('ttsFailed'); } catch {} };
   clearTimeout(ttsTimer);
   ttsTimer = setTimeout(() => { if (!speechSynthesis.speaking) ttsState(false); }, 3000 + String(text).length * 260 / settings.rate);
   if (ttsProblem()) ttsHelpOnce();
@@ -309,10 +316,20 @@ function photoRenderer(items) {
 /* ---------- 공통 UI ---------- */
 function prompt(text, say = true) {
   if (say) speak(text);
-  return el('div', { class: 'prompt' },
+  const node = el('div', { class: 'prompt' },
     el('span', {}, text),
     el('button', { class: 'speak-btn', 'aria-label': '다시 듣기', onclick: () => speakToggle(text) }, '🔊'),
   );
+  const warn = ttsWarnText();
+  return warn ? el('div', { class: 'prompt-wrap' }, node, el('p', { class: 'tts-warn', role: 'status' }, warn)) : node;
+}
+// 문제 아래에 늘 보이는 말소리 안내 (소리를 켰는데 읽어 주기가 안 되는 기기 · 소리를 내다 실패한 적이 있을 때)
+function ttsWarnText() {
+  if (!settings.sound) return null;
+  const problem = ttsProblem();
+  if (problem) return `🔇 말소리가 안 나요. ${problem}`;
+  try { if (sessionStorage.getItem('ttsFailed')) return '🔇 말소리가 안 났어요. 무음 모드를 끄고 볼륨을 올려 주세요. 그래도 안 되면 설정 → 🔈 소리 시험하기'; } catch {}
+  return null;
 }
 
 /* ---------- 쑥쑥이 (새싹 친구 캐릭터) ---------- */
@@ -5595,6 +5612,8 @@ function todayTab() {
     el('header', { class: 'home-top' },
       logoTitle(),
       el('div', { class: 'head-actions' }, installTopButton(), shareTopButton())),
+    el('p', { class: 'trust-strip' },
+      el('span', {}, '✅ 무료'), el('span', {}, '🙅 회원가입 · 광고 없음'), el('span', {}, '📱 기록은 이 기기에만 저장')),
     inAppBanner(),
     // 처음 온 사람: '첫 놀이 해 보기' 하나만 크게. 스티커 · 마을 · 오늘의 학습은 첫 놀이를 마친 뒤에
     ...(isNewcomer()
@@ -7634,7 +7653,7 @@ function showResult(session, state) {
         el('b', {}, `🎉 ${state.newlyMastered.map((g) => g.title).join(' · ')}`),
         el('span', {}, `서로 다른 날 ${MASTERY.times}번 연속 ${MASTERY.pct}% 넘게 맞혔어요! ${state.level < 2 ? '다음 단계를 해 볼 때예요.' : '정말 잘하고 있어요.'}`),
         levelUpButton(state.level < 2 ? `'${LEVELS[state.level + 1].name}'으로 올리기` : undefined)) : null,
-      state.newSticker ? el('div', { class: 'result-sticker pop' }, `⭐ 칭찬 스티커를 받았어요! (모두 ${stickerCount()}개)`) : null,
+      resultReward(session, state, logAct),
       resultNext(session, logAct),
       nextGame ? el('button', { class: 'btn-main next-game', onclick: () => { logAct('next', nextGame.id); playGame(nextGame, { via: 'next' }); } },
         el('small', {}, '▶ 다음 놀이'),
@@ -7669,6 +7688,30 @@ function showResult(session, state) {
           r.game.review(r));
       })),
   ));
+}
+
+// 결과 화면의 보상: 오늘 받은 칭찬 스티커를 스티커판 그대로 보여 주고 스티커판으로 가기.
+// 한 가지 놀이 · 코스는 스티커가 없으니, 오늘의 학습을 했는지에 따라 받는 법이나 모은 스티커를 알려 줌
+function goStickers() {
+  showHome('today');
+  requestAnimationFrame(() => document.querySelector('.sticker-card')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+}
+function resultReward(session, state, logAct) {
+  const toBoard = (label) => el('button', { class: 'pill-btn reward-go', onclick: () => { logAct('stickers'); goStickers(); } }, label);
+  if (state.newSticker) {
+    return el('div', { class: 'result-sticker pop' },
+      el('b', {}, `⭐ 칭찬 스티커를 받았어요! (모두 ${stickerCount()}개)`),
+      stickerCard(true),
+      toBoard('⭐ 스티커판 보러 가기 ›'));
+  }
+  if (session.schedule && !session.course) return null; // 오늘 이미 받은 날 다시 한 오늘의 학습
+  if (jumpOpen()) {
+    return el('div', { class: 'result-reward-note' },
+      el('span', {}, `⭐ 오늘 칭찬 스티커는 받았어요 · 모두 ${stickerCount()}개`), toBoard('스티커판 보기 ›'));
+  }
+  return el('div', { class: 'result-reward-note' },
+    el('span', {}, '🎁 오늘의 학습을 마치면 칭찬 스티커와 보너스 게임을 받아요'),
+    el('button', { class: 'pill-btn reward-go', onclick: () => { logAct('daily'); playDaily(); } }, '▶ 오늘의 학습 하기'));
 }
 
 // 결과 화면의 '다음에 할 일' (오늘의 학습 · 코스). 한 가지 놀이는 '다음 놀이' 단추가 따로 있음
@@ -9067,7 +9110,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 148;
+const APP_VERSION = 149;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶

@@ -2890,3 +2890,16 @@ body.tts-on .speak-btn { background: #4aa3df; color: #fff; box-shadow: 0 0 0 4px
 .result-next .bonus-unlock { margin: 0 auto; }
 .bonus-unlock.garden { background: #5bb36a; }
 .result-next-sub { color: var(--muted); font-size: 15px; text-align: center; }
+
+/* 첫 화면: 무료 · 무가입 · 기기 저장 */
+.trust-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; margin: 4px 0 10px; font-size: 14px; color: #3f6b48; }
+.trust-strip span { padding: 4px 10px; border-radius: 999px; background: #eaf5e7; white-space: nowrap; }
+
+/* 놀이 화면: 말소리 안 날 때 */
+.tts-warn { margin: 6px auto 0; max-width: 560px; padding: 8px 12px; border-radius: 12px; background: #fff1e6; color: #8a4b12; font-size: 14px; text-align: center; word-break: keep-all; }
+
+/* 결과 화면: 받은 보상 */
+.result-sticker { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.result-sticker .sticker-card { width: 100%; max-width: 360px; margin: 0; background: #fff; }
+.result-reward-note { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; margin-top: 10px; padding: 10px 14px; border-radius: 14px; background: #fff8e1; color: #7a5a17; font-size: 15px; word-break: keep-all; }
+.reward-go { font-size: 15px; }
