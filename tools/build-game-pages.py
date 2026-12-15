@@ -150,6 +150,13 @@ def crumbs(*pairs):
 SITE_REF = {'@id': f'{SITE}/#website'}
 ORG_REF = {'@id': f'{SITE}/#org'}
 
+# 검색엔진 권장 길이에 맞춤: 제목은 60자, 설명은 155자 안에서 낱말 단위로 자름 (Bing이 너무 짧다고 알려 줌)
+def fit(text, n=155):
+    text = ' '.join(text.split())
+    if len(text) <= n: return text
+    cut = text[:n].rsplit(' ', 1)[0].rstrip(' ·,(')
+    return cut
+
 def page(title, desc, path, body, og_title=None, schema=''):
     url = f'{SITE}/{path}'
     return f"""<!doctype html>
@@ -215,7 +222,15 @@ for gid, g in games.items():
     {f'<section class="home"><h2>🏠 집에서 이렇게 이어 가요</h2><p>{esc(HOME_TRY[gid])}</p><p class="note">화면에서 한 것을 생활 속 실제 물건 · 상황으로 한 번 더 해 보면 더 잘 익혀요. 놀이가 끝나면 결과 화면에도 같은 안내가 나와요.</p></section>' if gid in HOME_TRY else ''}
     {f'<section><h2>🖨️ 종이 학습지로도 해요</h2><p>‘{esc(ws_title[ws])}’ 학습지를 A4로 인쇄해서 연필로 할 수 있어요. 사이트의 놀이 탭 맨 위 ‘종이 학습지’에서 인쇄해요.</p></section>' if ws else ''}
     {f'<div class="cat"><h2>함께 하면 좋은 놀이</h2></div><div class="grid">{"".join(card(f) for f in friends)}</div>' if friends else ''}"""
-    desc = f"{g['title']}: {g['desc']}. {how} 천천히 배우는 아이를 위한 무료 그림 놀이, 쑥쑥 생각놀이."
+    # 설명: 앞 · 끝 문장은 늘 넣고, 가운데 문장은 155자 안에 들어갈 때만 (문장 중간에서 잘리지 않게)
+    first = g['skill'].split(' · ')[0].strip()
+    skill1 = first if len(first) >= 3 else g['skill']  # '예 · 아니요'처럼 앞 낱말이 너무 짧으면 통째로
+    desc = f"{g['title']}: {g['desc']}."
+    tail = ' 천천히 배우는 아이를 위한 무료 그림 놀이, 회원가입 없이 바로 해요.'
+    how_d = how[len(g['desc']):].lstrip('. ').strip() if how.startswith(g['desc']) else how  # 같은 문장 두 번 안 쓰게
+    for part in [f" {how_d}", f" {skill1}{josa(skill1, '을', '를')} 기르는 놀이로 쉬움 · 보통 · 어려움 3단계가 있어요."]:
+        if len(desc + part + tail) <= 155: desc += part
+    desc += tail
     gurl = f'{SITE}/games/{gid}.html'
     schema = ld({'@type': 'LearningResource', '@id': gurl + '#game', 'url': gurl, 'name': g['title'], 'description': f"{g['desc']}. {how}",
                  'learningResourceType': '교육용 그림 놀이', 'educationalLevel': '쉬움 · 보통 · 어려움', 'teaches': [x.strip() for x in g['skill'].split('·')],
@@ -224,7 +239,7 @@ for gid, g in games.items():
                  'potentialAction': {'@type': 'PlayAction', 'target': f'{SITE}/?play={gid}'},
                  'isPartOf': SITE_REF, 'publisher': ORG_REF, 'dateModified': TODAY},
                 crumbs(('쑥쑥 생각놀이', ''), ('놀이 모아 보기', 'games/'), (g['title'], f'games/{gid}.html')))
-    (out / f'{gid}.html').write_text(page(f"{g['title']} - 천천히 배우는 아이를 위한 무료 놀이 | 쑥쑥 생각놀이", desc[:150], f'games/{gid}.html', body, g['title'], schema))
+    (out / f'{gid}.html').write_text(page(next(t for t in [f"{g['title']} - {skill1} 무료 그림 놀이 (느린 학습자) | 쑥쑥 생각놀이", f"{g['title']} - 무료 그림 놀이 (느린 학습자) | 쑥쑥 생각놀이"] if len(t) <= 60), desc, f'games/{gid}.html', body, g['title'], schema))
 
 # 모아 보기
 sections = []
@@ -241,7 +256,7 @@ index_schema = ld({'@type': 'CollectionPage', 'url': f'{SITE}/games/', 'name': f
                         {'@type': 'ListItem', 'position': i + 1, 'name': games[x]['title'], 'url': f'{SITE}/games/{x}.html'}
                         for i, x in enumerate(x for c in DATA['cats'] for x in c['games'])]}},
                    crumbs(('쑥쑥 생각놀이', ''), ('놀이 모아 보기', 'games/')))
-(out / 'index.html').write_text(page(f'놀이 {len(games)}가지 모아 보기 | 쑥쑥 생각놀이', f'짝 맞추기, 소리 듣고 찾기, 말하기 카드 등 천천히 배우는 아이를 위한 무료 그림 놀이 {len(games)}가지를 영역별로 모았어요.', 'games/', index_body, schema=index_schema))
+(out / 'index.html').write_text(page(f'놀이 {len(games)}가지 모아 보기 - 영역별 무료 그림 놀이 (느린 학습자) | 쑥쑥 생각놀이', f'짝 맞추기, 소리 듣고 찾기, 규칙 찾기, 기분 알기처럼 천천히 배우는 아이를 위한 무료 그림 놀이 {len(games)}가지를 생각 · 손과 눈 · 말 · 마음과 생활 영역별로 모았어요. 놀이마다 하는 법, 기르는 힘, 단계별 차이, 집에서 이어 가는 방법을 안내해요. 회원가입 · 광고 없음.'[:155], 'games/', index_body, schema=index_schema))
 
 # 선생님 · 치료사 안내 (teacher.html): 기관에 보내는 메일 · 포스터 QR이 여기로 이어짐
 _dom = _app[_app.index('const DOMAINS = {'):]
@@ -272,7 +287,7 @@ teacher_body = f"""    <h1>선생님 · 치료사께</h1>
       <p class="note" style="padding:12px 14px;border-radius:12px;background:#f6f3ee;color:var(--ink)">집에서 아이와 하루 10분, 그림 놀이로 연습해 보세요. ‘쑥쑥 생각놀이’는 설치 · 회원가입 없이 무료로 쓸 수 있어요. 👉 {TEACHER_URL}</p></section>
     <h2 style="margin-top:30px">🧩 발달 영역별 놀이 {len(games)}가지</h2>
 {dom_sections}"""
-(ROOT / 'teacher.html').write_text(page('선생님 · 치료사 안내 - 가정 연계 무료 그림 놀이 | 쑥쑥 생각놀이', f'센터 수업을 집에서 이어 가는 무료 그림 놀이. 발달 영역별 놀이 {len(games)}가지, 기록 한 장, 종이 학습지, 말하기 카드. 설치 · 회원가입 · 광고 없음.', 'teacher.html', teacher_body, schema=ld(
+(ROOT / 'teacher.html').write_text(page('선생님 · 치료사 안내 - 수업 뒤 집에서 이어 가는 무료 가정 연계 그림 놀이 | 쑥쑥 생각놀이', f'특수교사 · 언어 · 놀이 치료사가 보호자에게 바로 안내할 수 있는 무료 가정 연계 그림 놀이. 발달 영역별 놀이 {len(games)}가지, 집에서 한 연습을 한눈에 보는 기록 한 장, A4 종이 학습지, 말하기 카드, 보호자 안내 문구. 설치 · 회원가입 · 광고 없음.'[:155], 'teacher.html', teacher_body, schema=ld(
     {'@type': 'WebPage', 'url': f'{SITE}/teacher.html', 'name': '선생님 · 치료사 안내 - 가정 연계 무료 그림 놀이', 'inLanguage': 'ko', 'isPartOf': SITE_REF, 'dateModified': TODAY,
      'audience': {'@type': 'EducationalAudience', 'educationalRole': '특수교사 · 언어치료사 · 놀이치료사 · 작업치료사'},
      'about': {'@id': f'{SITE}/#app'}},
@@ -394,7 +409,7 @@ for gd in GUIDES:
                 crumbs(('쑥쑥 생각놀이', ''), ('안내 글', 'guide/'), (gd['short'], f"guide/{gd['slug']}.html")))
     (gdir / f"{gd['slug']}.html").write_text(page(f"{gd['title']} | 쑥쑥 생각놀이", gd['desc'], f"guide/{gd['slug']}.html", body, gd['title'], schema))
 guide_cards = ''.join(f'<a class="g" href="/guide/{o["slug"]}.html"><span class="i" style="background:{o["color"]}">{o["icon"]}</span><span><b>{esc(o["title"])}</b><small>{esc(o["desc"][:60])}…</small></span></a>' for o in GUIDES)
-(gdir / 'index.html').write_text(page('안내 글 모음 | 쑥쑥 생각놀이', '말이 느린 아이 집 놀이, 선생님용 가정 연계 자료, 회원가입 없는 무료 학습 사이트, 병원 · 미용실 그림 이야기 안내 글.', 'guide/',
+(gdir / 'index.html').write_text(page('안내 글 모음 - 느린 학습자 집 놀이 · 가정 연계 자료 · 그림 이야기 | 쑥쑥 생각놀이', '말이 느린 아이와 집에서 하는 그림 놀이 순서, 선생님 · 치료사용 가정 연계 자료, 회원가입 · 광고 없는 무료 학습 사이트 고르는 법, 병원 · 미용실 가기 전 보는 그림 이야기까지 보호자와 선생님을 위한 안내 글을 모았어요.', 'guide/',
     f"""    <h1>안내 글</h1>
     <p class="lead">보호자 · 선생님이 자주 찾는 질문에 맞춰 쑥쑥 생각놀이 쓰는 법을 정리했어요.</p>
     <div class="grid" style="margin-top:16px">{guide_cards}</div>""",
