@@ -143,6 +143,7 @@
         <a href="#sec-regions">🗺️ 지역</a>
         <a href="#sec-flow">🚶 이용 흐름</a>
         <a href="#sec-sheets">🖨️ 학습지</a>
+        <a href="#sec-seed">🌱 씨앗</a>
         <a href="#sec-games">🧩 놀이</a>
         <a href="#sec-recent">📜 로그</a>
       </nav>
@@ -227,6 +228,12 @@
         <p class="muted" id="flow-note"></p>
       </section>
 
+      <section class="card" id="sec-seed">
+        <h2>🌱 씨앗 키우기 (최근 2주)</h2>
+        <table><tbody id="seed-stats"></tbody></table>
+        <p class="muted">완료 = 정원 완성(화분이 참 · 4분 지남). 다시 온 기기 = 서로 다른 날 2번 넘게 시작한 기기.</p>
+      </section>
+
       <section class="card" id="sec-games">
         <h2>🧩 놀이별 완료 (최근 2주)</h2>
         <table><thead><tr><th>놀이</th><th class="num" style="font-size:14px">완료</th><th class="delta">평균 점수</th></tr></thead><tbody id="games"></tbody></table>
@@ -267,7 +274,7 @@
     const GAME_NAMES = {
       daily: '📅 오늘의 학습', leveltest: '🧪 난이도 알아보기', copy: '🎨 똑같이 칠하기', lines: '✏️ 선 따라 긋기', listen: '👂 이름 듣고 찾기',
       feel: '😊 기분 알기', match: '🔗 어울리는 짝 찾기', routine: '🧼 생활 순서', space: '🪑 어디에 있을까?',
-      memory: '🧠 모양 기억하기', pattern: '🍎 규칙 찾기', count: '🔢 몇 개일까?', odd: '🔍 다른 하나 찾기', diff: '🪞 다른 곳 찾기',
+      memory: '🧠 모양 기억하기', pattern: '🍎 규칙 찾기', count: '🔢 몇 개일까?', odd: '🔍 다른 하나 찾기', diff: '🪞 다른 곳 찾기', seed: '🌱 씨앗 키우기',
       flip: '🃏 짝 맞추기', shadow: '👤 그림자 찾기', order: '🪜 순서 맞추기',
       trace: '🐛 길 따라 그리기', sort: '🧺 바구니에 쏙', balloon: '🎈 풍선 터뜨리기', mole: '🐰 숨은 친구 잡기',
       body: '👀 몸 어디 있지?', size: '🐘 큰 것, 작은 것', puzzle: '🧩 조각 퍼즐', use: '🍽️ 무엇에 쓰는 걸까?', imitate: '👏 쑥쑥이 따라 하기', steps: '👆 차례대로 눌러요',
@@ -380,8 +387,22 @@
       $('sheet-src').innerHTML = sh.bySource.length ? sh.bySource.map((r) => `<tr><td>${esc(srcName(r.source))} <span class="muted">(${esc(r.source)})</span></td><td class="num">${fmt(r.count)}번</td></tr>`).join('') : '<tr><td class="muted">아직 기록이 없어요.</td></tr>';
     }
 
+    function renderSeed(d) {
+      if (!d) return;
+      const pctOf = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '-');
+      const sec = (n) => (n == null ? '-' : `${Math.floor(n / 60)}분 ${n % 60}초`);
+      $('seed-stats').innerHTML = [
+        ['시작', `${fmt(d.starts)}번`],
+        ['정원 완성 (완료율)', `${fmt(d.ends)}번 (${pctOf(d.ends, d.starts)}) · 화분이 차서 ${fmt(d.full)}번`],
+        ['중간에 그만둠', `${fmt(d.quits)}번`],
+        ...d.byLevel.map((l) => [`평균 시간 · ${['쉬움', '보통', '어려움'][l.level]}`, `${sec(l.avgSec)} (${fmt(l.ends)}판)`]),
+        ['다시 온 기기', `${fmt(d.returning)} / ${fmt(d.visitors)}대 (${pctOf(d.returning, d.visitors)})`],
+      ].map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('');
+    }
+
     function render(s) {
       renderRegions(s);
+      renderSeed(s.seed);
       renderSheets(s.sheets);
       renderFlow(s.funnel, s.quitGames || []);
       renderQr(s.qr);

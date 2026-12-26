@@ -3850,6 +3850,7 @@ const HOME_TRY = {
   letter: '아이 이름 첫 글자를 크게 써 붙여 두고, 책이나 간판에서 같은 글자를 함께 찾아보세요.',
   fish: '목욕할 때 물에 뜨는 장난감을 띄우고 "빨간 것 잡아 볼까?" 하고 놀아 보세요.',
   tower: '종이컵이나 블록을 아이와 번갈아 한 개씩 높이 쌓아 보세요.',
+  seed: '자랄 때마다 "새싹!", "꽃!" 하고 이름을 함께 따라 말해 주세요. 놀이가 끝나면 진짜 화분이나 길가의 꽃을 보며 이름을 말해 봐요.',
   catch: '부드러운 공을 굴리거나 던져 주고 바구니나 상자로 받아 보게 해 주세요.',
   dots: '종이에 숫자 점 3~4개를 찍어 주고 1부터 차례로 이어 그림을 만들어 보세요.',
   egg: '삶은 달걀 껍데기를 함께 톡톡 깨 보며 "알에서 누가 나올까?" 이야기해 보세요.',
@@ -4754,6 +4755,359 @@ const letterGame = {
     el('div', { class: 'review-note' }, rec.word)),
 };
 
+/* 🌱 씨앗 키우기: 화분을 톡 누르면 씨앗이 떨어지고, 같은 단계 두 개가 닿으면 다음 단계로 자람
+   씨앗 → 새싹 → 잎 → 꽃봉오리 → 꽃 → 열매 → 나무. 게임오버 없이 화분이 차거나 4분이 지나면 '정원 완성!'
+   점수 대신 오늘 키운 나무 수만 보여 줌. 그림은 캔버스에 직접 그림(쑥쑥 그림체) */
+const SEED_STAGES = [
+  { name: '씨앗', josa: '이', disc: '#f6e7cf' },
+  { name: '새싹', josa: '이', disc: '#e6f4d8' },
+  { name: '잎', josa: '이', disc: '#d6efc6' },
+  { name: '꽃봉오리', josa: '가', disc: '#fde4ec' },
+  { name: '꽃', josa: '이', disc: '#fff3cf' },
+  { name: '열매', josa: '가', disc: '#ffe6d6' },
+  { name: '나무', josa: '가', disc: '#dcf1e3' },
+];
+const SEED_FLOWERS = [['#f29bb5', '분홍 꽃'], ['#ffc94d', '노란 꽃'], ['#b9a2ec', '보라 꽃'], ['#7cb7ec', '파란 꽃']];
+const SEED_RADII = [5.4, 7.2, 9.2, 11.2, 13.4, 15.6, 17.8]; // 화분 너비 100 기준
+const SEED_W = 100, SEED_H = 132, SEED_TOP = 24, SEED_LIMIT_MS = 240000;
+const SEED_LEVELS = [
+  { scale: 0.82, gravity: 150, spawn: [0, 1], cooldown: 750 },      // 쉬움: 화분이 넓어 보이게(작게), 천천히, 씨앗 · 새싹만
+  { scale: 1, gravity: 230, spawn: [0, 0, 1, 1, 2], cooldown: 600 }, // 보통
+  { scale: 1, gravity: 280, spawn: [0, 1, 2], cooldown: 550 },       // 어려움(도전): 씨앗~잎 무작위
+];
+const SEED_TODAY_KEY = 'seedToday';    // { date, trees, sticker }
+const SEED_STICKERS_KEY = 'seedStickers'; // 정원을 완성해 칭찬 스티커를 받은 날 목록 (하루 1개)
+const SEED_VILLAGE_KEY = 'seedVillage';   // 우리 마을에 심은 나무: 날짜 목록 (나무를 처음 키운 날마다 한 그루, 6그루까지)
+const SEED_VILLAGE_MAX = 6;
+const seedToday = () => {
+  const d = store.get(SEED_TODAY_KEY, {});
+  return d.date === dateKey(new Date()) ? d : { date: dateKey(new Date()), trees: 0, sticker: false };
+};
+
+// 한 단계를 (x, y) 가운데, 반지름 r로 그림
+function drawSeedItem(g, stage, x, y, r, flower = 0) {
+  g.save();
+  g.translate(x, y);
+  g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
+  g.fillStyle = SEED_STAGES[stage].disc; g.fill();
+  g.lineWidth = r * 0.06; g.strokeStyle = 'rgba(0,0,0,.08)'; g.stroke();
+  const u = r / 10;
+  const leaf = (lx, ly, w, h, rot, color = '#6cb880') => {
+    g.save(); g.translate(lx * u, ly * u); g.rotate(rot);
+    g.beginPath(); g.ellipse(0, 0, w * u, h * u, 0, 0, Math.PI * 2); g.fillStyle = color; g.fill(); g.restore();
+  };
+  const stem = (y1, y2, w = 1.1) => {
+    g.beginPath(); g.moveTo(0, y1 * u); g.lineTo(0, y2 * u); g.strokeStyle = '#5aa86e'; g.lineWidth = w * u; g.lineCap = 'round'; g.stroke();
+  };
+  const eyes = (ey, color = '#4a3f31') => {
+    g.fillStyle = color;
+    g.beginPath(); g.arc(-1.6 * u, ey * u, 0.7 * u, 0, Math.PI * 2); g.arc(1.6 * u, ey * u, 0.7 * u, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(0, (ey + 0.6) * u, 1.1 * u, 0.15 * Math.PI, 0.85 * Math.PI); g.strokeStyle = color; g.lineWidth = 0.45 * u; g.stroke();
+  };
+  if (stage === 0) {
+    leaf(0, 0.5, 4.6, 6.2, 0.35, '#b9825a');
+    leaf(-1.2, -1.6, 1.2, 2.2, 0.35, 'rgba(255,255,255,.35)');
+    eyes(0.6, '#fff6e6');
+  } else if (stage === 1) {
+    stem(6, -1.5);
+    leaf(-2.8, -3, 3.2, 1.7, -0.5); leaf(2.8, -3, 3.2, 1.7, 0.5, '#8fd19e');
+    g.beginPath(); g.ellipse(0, 6.2 * u, 4.4 * u, 1.4 * u, 0, 0, Math.PI * 2); g.fillStyle = '#c9a27a'; g.fill();
+  } else if (stage === 2) {
+    stem(7, -5);
+    leaf(-3.4, 1.5, 3.6, 1.9, -0.45); leaf(3.4, -0.5, 3.6, 1.9, 0.45, '#8fd19e'); leaf(0, -5.6, 2, 3.4, 0, '#7cc48f');
+    g.beginPath(); g.ellipse(0, 7.2 * u, 4.6 * u, 1.4 * u, 0, 0, Math.PI * 2); g.fillStyle = '#c9a27a'; g.fill();
+  } else if (stage === 3) {
+    stem(8, -2);
+    leaf(-3, 3.5, 3.2, 1.6, -0.45); leaf(3, 2, 3.2, 1.6, 0.45, '#8fd19e');
+    g.beginPath(); g.moveTo(0, -8 * u);
+    g.bezierCurveTo(4.6 * u, -5 * u, 3.6 * u, -1 * u, 0, -0.6 * u); g.bezierCurveTo(-3.6 * u, -1 * u, -4.6 * u, -5 * u, 0, -8 * u);
+    g.fillStyle = '#f29bb5'; g.fill();
+    leaf(-1.6, -1.6, 1.4, 2.4, 0.5, '#6cb880'); leaf(1.6, -1.6, 1.4, 2.4, -0.5, '#6cb880');
+  } else if (stage === 4) {
+    const color = SEED_FLOWERS[flower % SEED_FLOWERS.length][0];
+    stem(9, 2); leaf(-2.6, 6, 2.6, 1.3, -0.45); leaf(2.6, 5, 2.6, 1.3, 0.45, '#8fd19e');
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      g.beginPath(); g.arc(Math.cos(a) * 3.6 * u, -1.6 * u + Math.sin(a) * 3.6 * u, 2.9 * u, 0, Math.PI * 2); g.fillStyle = color; g.fill();
+    }
+    g.beginPath(); g.arc(0, -1.6 * u, 2.5 * u, 0, Math.PI * 2); g.fillStyle = '#ffe08a'; g.fill();
+    eyes(-1.9);
+  } else if (stage === 5) {
+    leaf(1.8, -6.2, 2.6, 1.3, 0.5, '#6cb880');
+    g.beginPath(); g.moveTo(0, -6.6 * u); g.lineTo(0, -4.4 * u); g.strokeStyle = '#8a6a4a'; g.lineWidth = 0.9 * u; g.stroke();
+    g.beginPath(); g.arc(0, 1 * u, 6.2 * u, 0, Math.PI * 2); g.fillStyle = '#f6865f'; g.fill();
+    g.beginPath(); g.ellipse(-2.4 * u, -1.4 * u, 1.4 * u, 2 * u, 0.5, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
+    eyes(1.4);
+  } else {
+    g.fillStyle = '#a7774f'; g.beginPath(); g.roundRect?.(-1.3 * u, 1 * u, 2.6 * u, 7.5 * u, 0.6 * u); if (!g.roundRect) g.rect(-1.3 * u, 1 * u, 2.6 * u, 7.5 * u); g.fill();
+    for (const [cx, cy, cr, c] of [[0, -3.4, 5.4, '#7cc48f'], [-3.6, -0.4, 3.8, '#6cb880'], [3.6, -0.8, 3.8, '#8fd19e']]) {
+      g.beginPath(); g.arc(cx * u, cy * u, cr * u, 0, Math.PI * 2); g.fillStyle = c; g.fill();
+    }
+    g.fillStyle = '#f6865f';
+    for (const [cx, cy] of [[-2.6, -4.2], [2.4, -2.2], [0.2, 0.2]]) { g.beginPath(); g.arc(cx * u, cy * u, 0.9 * u, 0, Math.PI * 2); g.fill(); }
+    eyes(-2.2);
+  }
+  g.restore();
+}
+
+// 작은 그림 한 장 (단계 안내 줄 · 결과 화면)
+function seedIcon(stage, size = 34, flower = 0) {
+  const c = el('canvas', { class: 'seed-icon', width: size * 2, height: size * 2, style: `width:${size}px;height:${size}px`, 'aria-hidden': 'true' });
+  const g = c.getContext('2d');
+  if (g) { g.scale(2, 2); drawSeedItem(g, stage, size / 2, size / 2, size / 2 - 1, flower); }
+  return c;
+}
+
+const seedGame = {
+  id: 'seed',
+  title: '씨앗 키우기',
+  desc: '같은 것끼리 만나면 쑥쑥 자라 나무가 돼요',
+  skill: '낱말 · 눈-손 협응',
+  icon: '🌱',
+  color: '#e3f3e6',
+  total: 1,          // 한 판(3~5분)이 한 문제
+  optional: true,    // 길어서 오늘의 학습에서는 뺌
+
+  round(i, ctx) {
+    const lv = SEED_LEVELS[ctx.level] ?? SEED_LEVELS[1];
+    const rad = (s) => SEED_RADII[s] * lv.scale;
+    const rec = { trees: 0, flowers: [], top: 0, secs: 0, how: '' };
+    const bodies = [];
+    let held = pick(lv.spawn), next = pick(lv.spawn), heldX = 50, lastDrop = 0, flowerN = 0;
+    let fullFor = 0, alive = true, lastT = performance.now(), started = lastT, lastSay = 0, ending = false;
+    const calm = reduceMotion();
+
+    const canvas = el('canvas', { class: 'seed-canvas', role: 'img', 'aria-label': '화분. 누른 자리에 씨앗이 떨어져요' });
+    const pot = el('div', { class: 'arena seed-pot' }, canvas);
+    const treeCount = el('div', { class: 'grow-count seed-count', 'aria-live': 'polite' });
+    const showCount = () => { treeCount.textContent = `🌳 오늘 키운 나무 ${seedToday().trees}그루`; };
+    showCount();
+    const ladder = el('div', { class: 'seed-ladder', 'aria-label': '자라는 순서: 씨앗, 새싹, 잎, 꽃봉오리, 꽃, 열매, 나무' },
+      SEED_STAGES.map((st, k) => el('span', { class: 'seed-step' }, seedIcon(k, 30), el('small', {}, st.name))));
+    ctx.stage.append(prompt('화분을 톡 누르면 씨앗이 떨어져요. 같은 것끼리 닿으면 쑥쑥 자라요!'), pot, treeCount, ladder);
+
+    let scale = 1;
+    const g = canvas.getContext('2d');
+    const fit = () => {
+      if (!canvas.isConnected) return;
+      const maxH = Math.max(280, window.innerHeight - 330);
+      const w = Math.min((pot.clientWidth || 340) - 12, (maxH * SEED_W) / SEED_H, 520); // 12 = 화분 테두리
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.style.width = `${w}px`; canvas.style.height = `${(w * SEED_H) / SEED_W}px`;
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(((w * SEED_H) / SEED_W) * dpr);
+      scale = (w * dpr) / SEED_W;
+    };
+    requestAnimationFrame(fit);
+    window.addEventListener('resize', fit);
+
+    const say = (text, force = false) => {
+      const now = performance.now();
+      if (!force && now - lastSay < 900) return;
+      lastSay = now;
+      speak(text);
+    };
+
+    const drop = (e) => {
+      if (ending) return;
+      const now = performance.now();
+      if (now - lastDrop < lv.cooldown) return;
+      const r = canvas.getBoundingClientRect();
+      if (e && r.width) heldX = ((e.clientX - r.left) / r.width) * SEED_W;
+      const rr = rad(held);
+      heldX = Math.max(rr, Math.min(SEED_W - rr, heldX));
+      bodies.push({ x: heldX, y: 12, vx: 0, vy: 0, s: held, r: rr, born: now, pop: 1, flower: 0 });
+      tone([520 + held * 40], 0.05);
+      lastDrop = now;
+      held = next; next = pick(lv.spawn);
+    };
+    canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); drop(e); });
+
+    const grow = (a, b, now) => {
+      const s = a.s + 1;
+      const nb = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, vx: (a.vx + b.vx) / 2, vy: Math.min(a.vy, b.vy), s, r: rad(s), born: now, pop: calm ? 1 : 0.6, flower: 0 };
+      if (s === 4) { nb.flower = flowerN++ % SEED_FLOWERS.length; rec.flowers.push(nb.flower); }
+      a.dead = b.dead = true;
+      bodies.push(nb);
+      rec.top = Math.max(rec.top, s);
+      tone([440 + s * 70, 560 + s * 70], 0.08);
+      if (s === 6) {
+        nb.leaveAt = now + 1100;
+        rec.trees++;
+        const t = seedToday();
+        store.set(SEED_TODAY_KEY, { ...t, trees: t.trees + 1 });
+        showCount();
+        say('나무가 됐어요! 우와, 쑥쑥 자랐어요', true);
+      } else {
+        say(`${SEED_STAGES[s].name}${SEED_STAGES[s].josa} 됐어요!`, s >= 3);
+      }
+    };
+
+    const step = (dt, now) => {
+      for (const b of bodies) {
+        if (b.dead) continue;
+        if (b.leaveAt && now > b.leaveAt) { b.leaving = (b.leaving ?? 0) + dt; b.y -= 60 * dt; if (b.leaving > 1) b.dead = true; continue; }
+        b.vy += lv.gravity * dt;
+        b.vx *= 0.995;
+        b.x += b.vx * dt; b.y += b.vy * dt;
+        if (b.pop < 1) b.pop = Math.min(1, b.pop + dt * 3);
+      }
+      const live = bodies.filter((b) => !b.dead && !b.leaving);
+      for (let it = 0; it < 4; it++) {
+        for (let p = 0; p < live.length; p++) {
+          const a = live[p];
+          if (a.dead) continue;
+          for (let q = p + 1; q < live.length; q++) {
+            const b = live[q];
+            if (b.dead) continue;
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy) || 0.01, min = a.r + b.r;
+            if (dist >= min) continue;
+            if (a.s === b.s && a.s < 6 && !a.leaveAt && !b.leaveAt) { grow(a, b, now); break; }
+            const push = (min - dist), nx = dx / dist, ny = dy / dist;
+            const ma = a.r * a.r, mb = b.r * b.r, ta = mb / (ma + mb), tb = ma / (ma + mb);
+            a.x -= nx * push * ta; a.y -= ny * push * ta; b.x += nx * push * tb; b.y += ny * push * tb;
+            const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+            if (rel < 0) { const j = rel * 0.6; a.vx += nx * j * ta; a.vy += ny * j * ta; b.vx -= nx * j * tb; b.vy -= ny * j * tb; }
+          }
+        }
+        for (const b of live) {
+          if (b.dead) continue;
+          if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.3; }
+          if (b.x > SEED_W - b.r) { b.x = SEED_W - b.r; b.vx = -Math.abs(b.vx) * 0.3; }
+          if (b.y > SEED_H - b.r) { b.y = SEED_H - b.r; b.vy = -Math.abs(b.vy) * 0.15; b.vx *= 0.9; }
+        }
+      }
+      for (let k = bodies.length - 1; k >= 0; k--) if (bodies[k].dead) bodies.splice(k, 1);
+      // 화분이 찼는지: 내려앉은 것이 윗선을 넘은 채로 2초
+      const over = bodies.some((b) => !b.leaveAt && now - b.born > 1500 && b.y - b.r < SEED_TOP && Math.abs(b.vy) < 40);
+      fullFor = over ? fullFor + dt : 0;
+    };
+
+    const draw = (now) => {
+      if (!g || !canvas.width) return;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      g.setTransform(scale, 0, 0, scale, 0, 0);
+      // 화분 안: 하늘색 위 · 흙 아래, 윗선은 점선 (넘치면 정원 완성)
+      g.fillStyle = '#f3faf0'; g.fillRect(0, 0, SEED_W, SEED_H);
+      g.fillStyle = '#ead7bd'; g.fillRect(0, SEED_H - 4, SEED_W, 4);
+      g.setLineDash([2.5, 2.5]); g.strokeStyle = 'rgba(90,168,110,.55)'; g.lineWidth = 0.6;
+      g.beginPath(); g.moveTo(2, SEED_TOP); g.lineTo(SEED_W - 2, SEED_TOP); g.stroke(); g.setLineDash([]);
+      for (const b of bodies) {
+        g.globalAlpha = b.leaving ? Math.max(0, 1 - b.leaving) : 1;
+        drawSeedItem(g, b.s, b.x, b.y, b.r * (0.6 + 0.4 * b.pop), b.flower);
+      }
+      g.globalAlpha = 1;
+      if (!ending) {
+        // 다음에 떨어질 것: 마지막으로 누른 자리 위에 · 그다음 것은 오른쪽 위에 작게
+        const ready = now - lastDrop >= lv.cooldown;
+        g.globalAlpha = ready ? 1 : 0.4;
+        const hr = rad(held);
+        drawSeedItem(g, held, Math.max(hr, Math.min(SEED_W - hr, heldX)), 11, hr);
+        g.globalAlpha = 0.75;
+        drawSeedItem(g, next, SEED_W - 6, 6, 4.2);
+        g.globalAlpha = 1;
+      }
+    };
+
+    const end = (how) => {
+      if (ending) return;
+      ending = true;
+      rec.how = how;
+      rec.secs = Math.round((performance.now() - started) / 1000);
+      say('정원 완성! 정말 잘 키웠어요', true);
+      tone([523, 659, 784, 1047], 0.12);
+      ctx.later(() => { alive = false; ctx.finish(true); }, 1600);
+    };
+
+    const loop = () => {
+      if (!alive || !canvas.isConnected) { window.removeEventListener('resize', fit); return; }
+      // rAF가 주는 시각은 기기마다 기준이 달라, 씨앗을 떨어뜨린 시각과 같은 performance.now()로 잼
+      const now = performance.now();
+      const dt = Math.max(0, Math.min(0.05, (now - lastT) / 1000));
+      lastT = now;
+      if (!ending) {
+        const n = Math.max(1, Math.ceil(dt / (1 / 120)));
+        for (let k = 0; k < n; k++) step(dt / n, now);
+        if (fullFor > 2) end('full');
+        else if (now - started > SEED_LIMIT_MS) end('time');
+      } else {
+        for (const b of bodies) if (b.leaving != null) { b.leaving += dt; b.y -= 60 * dt; }
+      }
+      draw(now);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    return rec;
+  },
+
+  review: (rec) => el('div', { class: 'review-note' }, `나무 ${rec.trees}그루 · 꽃 ${rec.flowers.length}송이 · ${Math.max(1, Math.round(rec.secs / 60))}분`),
+  showResult: (session, state) => showSeedResult(session, state),
+};
+
+// 우리 마을에 심긴 나무 자리 (풀밭 동그라미 근처, 길 · 건물과 겹치지 않게)
+const SEED_TREE_SPOTS = [[31, 31], [69, 31], [69, 68], [38, 38], [62, 38], [62, 63]];
+function seedVillageTrees() {
+  return store.get(SEED_VILLAGE_KEY, []).slice(0, SEED_VILLAGE_MAX).map((date, k) => {
+    const [x, y] = SEED_TREE_SPOTS[k];
+    const b = el('button', { class: 'vlife vseedtree', style: `left:${x}%;top:${y}%`, 'aria-label': '씨앗 키우기로 키운 나무',
+      onclick: () => poke(b, '씨앗 키우기로 키운 나무예요', [523, 659]) }, seedIcon(6, 40));
+    b.title = date;
+    return b;
+  });
+}
+
+// 결과 화면: 점수 대신 오늘 키운 나무 · 칭찬 스티커 · 우리 마을 · "어떤 꽃이 제일 예뻤어?"
+function showSeedResult(session, state) {
+  const rec = state.records[0] ?? { trees: 0, flowers: [], how: 'pass' };
+  const done = !rec.passed && (rec.how === 'full' || rec.how === 'time');
+  const today = dateKey(new Date());
+  const logAct = (what) => sendLog({ t: 'result', game: 'seed', level: state.level, page: what });
+  // 난이도별 걸린 시간 · 끝난 방법 (score = 초)
+  sendLog({ t: 'result', game: 'seed', level: state.level, page: `seed-${rec.passed ? 'pass' : rec.how}`, score: rec.secs ?? 0 });
+
+  let newSticker = false, planted = false;
+  if (done) {
+    const days = store.get(SEED_STICKERS_KEY, []);
+    if (!days.includes(today)) { store.set(SEED_STICKERS_KEY, [...days, today].slice(-400)); newSticker = true; }
+    const t = seedToday();
+    store.set(SEED_TODAY_KEY, { ...t, sticker: true });
+  }
+  if (rec.trees > 0) {
+    const trees = store.get(SEED_VILLAGE_KEY, []);
+    if (!trees.includes(today) && trees.length < SEED_VILLAGE_MAX) { store.set(SEED_VILLAGE_KEY, [...trees, today]); planted = true; }
+  }
+
+  const flowers = [...new Set(rec.flowers)];
+  const choices = flowers.length
+    ? flowers.map((f) => ({ icon: seedIcon(4, 64, f), say: `${SEED_FLOWERS[f][1]}이 제일 예뻤어요!`, label: SEED_FLOWERS[f][1] }))
+    : [1, 2, 3].map((s) => ({ icon: seedIcon(s, 64), say: `${SEED_STAGES[s].name}${SEED_STAGES[s].josa} 제일 좋았어요!`, label: SEED_STAGES[s].name }));
+  const ask = flowers.length ? '어떤 꽃이 제일 예뻤어?' : '어떤 게 제일 좋았어?';
+  speak(done ? `정원 완성! 나무를 ${rec.trees}그루 키웠어요. ${ask}` : ask);
+
+  mount(el('div', { class: 'screen result seed-result' },
+    el('section', { class: 'result-hero' },
+      el('div', { class: 'result-level' }, `${session.title} · ${LEVELS[state.level].name}`),
+      el('div', { class: 'result-mascot' }, mascot(done ? 'happy' : 'smile', 'bounce')),
+      el('div', { class: 'result-title' }, done ? '🌳 정원 완성!' : '오늘은 여기까지 키웠어요'),
+      el('div', { class: 'seed-trees' }, rec.trees ? range(1, Math.min(rec.trees, 8)).map(() => seedIcon(6, 44)) : seedIcon(rec.top ?? 0, 44)),
+      el('div', { class: 'result-score seed-score' }, rec.trees ? `이번에 나무 ${rec.trees}그루 · 오늘 모두 ${seedToday().trees}그루` : `${SEED_STAGES[rec.top ?? 0].name}까지 키웠어요`),
+      newSticker ? el('div', { class: 'result-sticker pop' },
+        el('b', {}, `⭐ 칭찬 스티커를 받았어요! (모두 ${stickerCount()}개)`), stickerCard(true),
+        el('button', { class: 'pill-btn reward-go', onclick: () => { logAct('stickers'); goStickers(); } }, '⭐ 스티커판 보러 가기 ›'))
+        : done ? el('div', { class: 'result-reward-note' }, el('span', {}, `⭐ 오늘 씨앗 키우기 스티커는 받았어요 · 모두 ${stickerCount()}개`)) : null,
+      planted ? el('div', { class: 'result-reward-note seed-planted' },
+        el('span', {}, '🏘️ 키운 나무를 우리 마을에 심었어요!'),
+        el('button', { class: 'pill-btn reward-go', onclick: () => { logAct('village'); showVillage(); } }, '마을에 가 보기 ›')) : null,
+      el('div', { class: 'seed-talk' },
+        el('b', {}, `🗣️ ${ask}`),
+        el('div', { class: 'seed-talk-cards' }, choices.map((c) => el('button', { class: 'seed-talk-card', onclick: () => { logAct('talk'); speak(c.say, true); } }, c.icon, el('span', {}, c.label)))),
+        el('button', { class: 'pill-btn', onclick: () => { logAct('talkcards'); showHome('talk'); } }, '말하기 카드로 더 이야기하기 ›')),
+      el('div', { class: 'result-actions' },
+        el('button', { class: 'btn-main', onclick: () => { logAct('again'); session.restart(); } }, '다시 키우기'),
+        el('button', { class: 'btn-main alt', onclick: () => { logAct('home'); showHome(); } }, '처음으로')))));
+}
+
 const GAMES = [
   copyGame, linesGame, listenGame, feelGame, matchGame, routineGame, spaceGame, memoryGame, patternGame,
   countGame, oddGame, flipGame, shadowGame, orderGame, traceGame, sortGame, balloonGame, moleGame,
@@ -4764,7 +5118,7 @@ const GAMES = [
   familyGame, sayGame,
   fishGame, towerGame, catchGame, dotsGame, eggGame,
   gazeGame, yesnoGame, fillGame, twoGame, realGame, shareGame, calmGame, hiddenGame, whGame, letterGame,
-  diffGame,
+  diffGame, seedGame,
 ];
 // 오늘의 학습에 돌아가며 나오는 놀이 (보호자가 준비해야 하는 놀이는 뺌)
 const DAILY_GAMES = GAMES.filter((g) => !g.optional);
@@ -5359,7 +5713,7 @@ function showGarden(via = 'home') {
 }
 
 /* ---------- 칭찬 스티커판 ---------- */
-// 오늘의 학습을 처음 끝낸 날마다 스티커 1개. 10개를 모을 때마다 쑥쑥이가 한 단계 자람
+// 오늘의 학습을 처음 끝낸 날마다 스티커 1개(씨앗 키우기로 정원을 완성한 날도 1개). 10개를 모을 때마다 쑥쑥이가 한 단계 자람
 const STICKERS = ['⭐', '🍓', '🐥', '🌈', '🎈', '🦋', '🍀', '🐳', '🌻', '🚗'];
 const GROW_STAGES = [['🌱', '새싹'], ['🌿', '잎이 난 새싹'], ['🌷', '꽃'], ['🌳', '나무'], ['🍎', '열매 나무']];
 const STICKERS_PER_STAGE = 10;
@@ -5369,7 +5723,7 @@ function stickerCount() {
   try {
     for (let k = 0; k < localStorage.length; k++) if (localStorage.key(k).startsWith('daily:')) n++;
   } catch {}
-  return n;
+  return n + store.get(SEED_STICKERS_KEY, []).length; // 씨앗 키우기 정원 완성 (하루 1개)
 }
 
 function stickerCard(compact = false) {
@@ -5466,7 +5820,7 @@ function courseSection() {
 const CATEGORIES = [
   { id: 'see', icon: '👀', name: '보고 따라하기', desc: '눈으로 보고 손으로 똑같이 해요', games: [copyGame, shadowGame, oddGame, diffGame, imitateGame, realGame, hiddenGame] },
   { id: 'hand', icon: '✋', name: '손 놀이', desc: '손가락으로 긋고, 끌고, 옮겨요', games: [linesGame, traceGame, sortGame, puzzleGame] },
-  { id: 'fun', icon: '🎮', name: '게임 놀이', desc: '톡톡 눌러 신나게 놀아요', games: [balloonGame, moleGame, rhythmGame, fishGame, towerGame, catchGame, dotsGame, eggGame] },
+  { id: 'fun', icon: '🎮', name: '게임 놀이', desc: '톡톡 눌러 신나게 놀아요', games: [balloonGame, moleGame, rhythmGame, fishGame, towerGame, catchGame, dotsGame, eggGame, seedGame] },
   { id: 'focus', icon: '🧠', name: '기억·집중', desc: '잘 보고 기억해요', games: [memoryGame, flipGame, missingGame] },
   { id: 'think', icon: '🔍', name: '생각·규칙', desc: '규칙과 순서, 위치를 찾아요', games: [patternGame, orderGame, spaceGame, sizeGame, colorGame, oppositeGame, needGame, halfGame, groupGame, weatherGame] },
   { id: 'number', icon: '🔢', name: '수', desc: '하나, 둘, 셋 세어 봐요', games: [countGame, numberGame, shareGame] },
@@ -7173,7 +7527,7 @@ function showReport() {
       el('dl', { class: 'report-facts' },
         el('dt', {}, '지금 난이도'), el('dd', {}, LEVELS[settings.level].name),
         el('dt', {}, '난이도 알아보기'), el('dd', {}, test ? `${LEVELS[test.level].name} 추천 (${test.date}, 보통 ${test.mid}/6 · 어려움 ${test.hard}/6)` : '아직 안 했어요'),
-        el('dt', {}, '칭찬 스티커'), el('dd', {}, `${stickerCount()}개 (오늘의 학습을 끝낸 날)`),
+        el('dt', {}, '칭찬 스티커'), el('dd', {}, `${stickerCount()}개 (오늘의 학습 · 씨앗 키우기 정원 완성)`),
         el('dt', {}, '👍 잘하는 놀이'), el('dd', {}, names(strong)),
         el('dt', {}, '🌱 연습이 더 필요한 놀이'), el('dd', {}, names(weak))),
       rows.length ? (() => {
@@ -7382,6 +7736,7 @@ function playGame(game, opts = {}) {
     title: game.title,
     level: opts.level ?? settings.level,
     via: opts.via,
+    showResult: game.showResult,
     rounds: range(0, total - 1).map((index) => ({ game, index })),
     restart: () => playGame(game, { ...opts, via: 'again' }),
     save(state) {
@@ -7462,7 +7817,7 @@ function playSession(session) {
     return bar;
   };
 
-  score.hidden = !settings.showScore;
+  score.hidden = !settings.showScore || total === 1;
 
   // 이용 흐름 기록: 시작 → (중간에 그만둠 | 끝까지 함). 그만두면 몇 번째 문제였는지 score 칸에 남김
   const logGame = session.logId ?? (session.schedule ? 'daily' : rounds[0].game.id);
@@ -7487,7 +7842,7 @@ function playSession(session) {
       el('div', { class: 'quit-card' },
         el('div', { class: 'quit-mascot' }, mascot('smile')),
         el('h2', { class: 'quit-title', id: 'quit-title' }, '그만할까요?'),
-        el('p', { class: 'quit-sub' }, `${total}문제 중 ${Math.min(state.index + 1, total)}번째 문제를 하고 있어요`),
+        el('p', { class: 'quit-sub' }, total === 1 ? '지금 그만하면 처음부터 다시 해요' : `${total}문제 중 ${Math.min(state.index + 1, total)}번째 문제를 하고 있어요`),
         el('button', { class: 'btn-main', onclick: close }, '▶ 계속하기'),
         el('button', { class: 'quit-stop', onclick: () => { logQuit('x'); showHome(); } }, '그만하기')));
     screenEl.append(box);
@@ -7560,6 +7915,8 @@ function playSession(session) {
     // 난이도 알아보기처럼 문제마다 단계가 다를 수 있음
     ctx.level = rounds[state.index].level ?? level;
     counter.textContent = `${state.index + 1} / ${total}`;
+    // 한 판이 한 문제인 놀이(씨앗 키우기)는 '1 / 1'과 진행 막대가 뜻이 없어 숨김
+    counter.style.visibility = barFill.parentElement.style.visibility = total === 1 ? 'hidden' : '';
     barFill.style.width = `${((state.index + 1) / total) * 100}%`;
     score.textContent = `${state.score}점`;
     gameName.style.setProperty('--c', game.color);
@@ -8217,6 +8574,7 @@ function showVillage() {
     el('div', { class: 'vground' }),
     el('div', { class: 'vcloud c1' }, '☁️'), el('div', { class: 'vcloud c2' }, '☁️'),
     ...villageLife(),
+    ...seedVillageTrees(),
     seasonFx(),
     VILLAGE_PLACES.map((p) => {
       const n = counts[p.id] ?? 0;
@@ -9252,7 +9610,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 150;
+const APP_VERSION = 151;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶

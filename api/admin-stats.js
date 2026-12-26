@@ -92,6 +92,24 @@ export default async function handler(req, res) {
       avgAt: Math.round((v.reduce((s, r) => s + (r.score || 0), 0) / v.length) * 10) / 10,
     })).sort((a, b) => b.quits - a.quits).slice(0, 12);
 
+    // 🌱 씨앗 키우기 (최근 2주): 시작 · 정원 완성 · 난이도별 평균 시간(초, result page='seed-full|seed-time', score=초) · 다시 온 기기
+    const seedStarts = starts.filter((r) => r.game === 'seed');
+    const seedEnds = results.filter((r) => r.game === 'seed' && /^seed-(full|time)$/.test(String(r.page || '')));
+    const seedDays = new Map(); // 기기 → 씨앗 키우기를 시작한 날들
+    for (const r of seedStarts) if (r.visitor_id) seedDays.set(r.visitor_id, (seedDays.get(r.visitor_id) || new Set()).add(r.day));
+    const seed = {
+      starts: seedStarts.length,
+      ends: seedEnds.length,
+      full: seedEnds.filter((r) => r.page === 'seed-full').length,
+      quits: quits.filter((r) => r.game === 'seed').length,
+      byLevel: [0, 1, 2].map((lv) => {
+        const v = seedEnds.filter((r) => r.level === lv);
+        return { level: lv, ends: v.length, avgSec: v.length ? Math.round(v.reduce((s, r) => s + (r.score || 0), 0) / v.length) : null };
+      }),
+      visitors: seedDays.size,
+      returning: [...seedDays.values()].filter((d) => d.size >= 2).length,
+    };
+
     // QR 코드 · 채널 링크로 들어온 방문 (page가 'qr-이름' 또는 'utm-출처-캠페인')
     const qrVisits = visits.filter((r) => /^(qr|utm)-/.test(String(r.page || '')));
     const qr = {
@@ -154,6 +172,7 @@ export default async function handler(req, res) {
       qr,
       funnel,
       quitGames,
+      seed,
       sheets,
       adminToday: rows.filter((r) => r.is_admin && r.day === today).length,
       keepDays: KEEP_DAYS,
