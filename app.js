@@ -6250,10 +6250,87 @@ function settingsTab() {
   ];
 }
 
-/* ---------- 기록 옮기기 (파일로 저장 · 불러오기) ---------- */
-// 로그인이 없어 기록이 기기에만 있으므로, 새 기기 · 선생님 태블릿으로 옮길 때 파일 하나로 주고받음
-// 파일은 이용자 기기에만 저장되고 사이트(서버)로 보내지 않음. 방문 통계용 번호(vid) · 관리자 표시는 옮기지 않음
+/* ---------- 기록 옮기기 (코드 · QR, 파일로 저장 · 불러오기) ---------- */
+// 로그인이 없어 기록이 기기에만 있으므로, 새 기기 · 선생님 태블릿으로 옮길 때 쓰는 두 가지 방법
+// ① 코드 · QR: 보호자가 '코드 만들기'를 누른 때에만 기록을 서버(api/transfer.js)에 24시간 맡기고, 다른 기기에서 받아 가면 바로 지움
+// ② 파일: 이용자 기기에만 저장되고 사이트(서버)로 보내지 않음
+// 방문 통계용 번호(vid) · 관리자 표시는 옮기지 않음
 const BACKUP_SKIP = ['vid', 'isAdminDevice'];
+const MOVE_URL = 'https://ssukssuknori.app/?move=';
+function backupData() {
+  const data = {};
+  try { for (const k of Object.keys(localStorage)) if (!BACKUP_SKIP.includes(k)) data[k] = localStorage.getItem(k); } catch {}
+  return data;
+}
+// 기록을 옮겨 두었으면 '기록을 안전하게 보관하세요' 안내를 다시 띄우지 않음
+const markBackedUp = () => store.set('backupDone', dateKey(new Date()));
+
+// 이 기기의 기록을 받은 내용으로 바꿀지 묻고 바꿈 (파일 · 코드 둘 다)
+function askReplace(status, data, from) {
+  const days = Object.keys(data).filter((k) => k.startsWith('daily:')).length;
+  const plays = (() => { try { return JSON.parse(data[SESSIONS_KEY] || '[]').length; } catch { return 0; } })();
+  status.replaceChildren(
+    el('b', {}, `이 기기의 기록을 ${from} 기록으로 바꿀까요?`), el('br'),
+    `받은 기록: 오늘의 학습 ${days}일 · 놀이 ${plays}번. 지금 이 기기에 있는 기록은 사라져요.`, el('br'),
+    el('span', { class: 'backup-ask' },
+      el('button', { class: 'pill-btn', onclick: () => {
+        try {
+          for (const k of Object.keys(localStorage)) if (!BACKUP_SKIP.includes(k)) localStorage.removeItem(k);
+          for (const [k, v] of Object.entries(data)) if (!BACKUP_SKIP.includes(k) && typeof v === 'string') localStorage.setItem(k, v);
+          store.set('backupDone', dateKey(new Date()));
+        } catch {
+          status.textContent = '불러오지 못했어요. 기기 저장 공간이 부족한지 확인해 주세요.';
+          return;
+        }
+        toast('기록을 불러왔어요 🌱');
+        try { sessionStorage.removeItem('moveCode'); } catch {}
+        setTimeout(() => location.replace(location.pathname), 600);
+      } }, '바꾸기'),
+      el('button', { class: 'pill-btn alt', onclick: () => { status.textContent = ''; } }, '그만두기')));
+}
+
+async function transferApi(body) {
+  const resp = await fetch('/api/transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(json.error || '잠시 뒤 다시 해 주세요.');
+  return json;
+}
+
+// QR 그리는 도구는 코드를 만들 때만 받아 옴 (평소에는 사이트를 가볍게)
+let qrLib = null;
+function loadQr() {
+  qrLib ??= new Promise((resolve, reject) => {
+    const s = el('script', { src: 'vendor/qrcode-1.4.4.js' });
+    s.onload = () => (window.qrcode ? resolve(window.qrcode) : reject(new Error('qr')));
+    s.onerror = () => { qrLib = null; reject(new Error('qr')); };
+    document.head.append(s);
+  });
+  return qrLib;
+}
+function qrSvg(text) {
+  return loadQr().then((qrcode) => {
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    const n = qr.getModuleCount();
+    let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + 4},${r + 4}h1v1h-1z`;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${n + 8} ${n + 8}`);
+    svg.setAttribute('class', 'move-qr');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', '기록 옮기기 QR 코드');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    const bg = document.createElementNS(ns, 'rect');
+    bg.setAttribute('width', '100%'); bg.setAttribute('height', '100%'); bg.setAttribute('fill', '#fff');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d); path.setAttribute('fill', '#000');
+    svg.append(bg, path);
+    return svg;
+  });
+}
+
 function backupPanel() {
   const status = el('p', { class: 'setting-desc backup-status', 'aria-live': 'polite' });
   const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'backup-file' });
@@ -6270,39 +6347,102 @@ function backupPanel() {
       status.textContent = '쑥쑥 생각놀이에서 저장한 기록 파일이 아니에요. 파일을 다시 골라 주세요.';
       return;
     }
-    const days = Object.keys(data).filter((k) => k.startsWith('daily:')).length;
-    status.replaceChildren(
-      el('b', {}, `이 기기의 기록을 파일 내용으로 바꿀까요?`), el('br'),
-      `파일에는 오늘의 학습 ${days}일 기록이 있어요. 지금 이 기기에 있는 기록은 사라져요.`, el('br'),
-      el('span', { class: 'backup-ask' },
-        el('button', { class: 'pill-btn', onclick: () => {
-          try {
-            for (const k of Object.keys(localStorage)) if (!BACKUP_SKIP.includes(k)) localStorage.removeItem(k);
-            for (const [k, v] of Object.entries(data)) if (!BACKUP_SKIP.includes(k) && typeof v === 'string') localStorage.setItem(k, v);
-          } catch {
-            status.textContent = '불러오지 못했어요. 기기 저장 공간이 부족한지 확인해 주세요.';
-            return;
-          }
-          toast('기록을 불러왔어요 🌱');
-          setTimeout(() => location.replace(location.pathname), 600);
-        } }, '바꾸기'),
-        el('button', { class: 'pill-btn alt', onclick: () => { status.textContent = ''; } }, '그만두기')));
+    askReplace(status, data, '파일의');
   });
   const save = () => {
-    const data = {};
-    try { for (const k of Object.keys(localStorage)) if (!BACKUP_SKIP.includes(k)) data[k] = localStorage.getItem(k); } catch {}
-    const blob = new Blob([JSON.stringify({ app: 'ssukssuknori', version: 1, savedAt: new Date().toISOString(), data })], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'ssukssuknori', version: 1, savedAt: new Date().toISOString(), data: backupData() })], { type: 'application/json' });
     const a = el('a', { href: URL.createObjectURL(blob), download: `쑥쑥생각놀이-기록-${dateKey(new Date())}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    markBackedUp();
     status.textContent = IN_APP ? '카카오톡 · 네이버 앱 안에서는 저장이 안 될 수 있어요. 크롬 · 사파리로 열어 다시 해 주세요.' : '파일을 저장했어요. 새 기기에서 ‘파일에서 불러오기’로 열어 주세요.';
   };
-  return el('section', { class: 'panel' },
+
+  // ① 코드 만들기 (보내는 기기)
+  const made = el('div', { class: 'move-made', 'aria-live': 'polite' });
+  let making = false;
+  const makeCode = async () => {
+    if (making) return;
+    making = true;
+    made.replaceChildren(el('p', { class: 'setting-desc' }, '코드를 만들고 있어요…'));
+    try {
+      const { code } = await transferApi({ action: 'make', data: JSON.stringify(backupData()) });
+      markBackedUp();
+      const box = el('div', { class: 'move-code-box' },
+        el('div', { class: 'move-code', 'aria-label': `옮기기 코드 ${code.split('').join(' ')}` }, `${code.slice(0, 3)} ${code.slice(3)}`),
+        el('p', { class: 'setting-desc' }, '새 기기에서 카메라로 QR을 찍거나, 쑥쑥 생각놀이 설정의 ‘코드 넣기’에 숫자 6자리를 넣어 주세요.'),
+        el('p', { class: 'setting-desc move-note' }, '⏰ 24시간 안에 한 번만 쓸 수 있어요. 받아 가면 서버에서 바로 지워져요.'));
+      made.replaceChildren(box);
+      qrSvg(MOVE_URL + code).then((svg) => box.prepend(svg)).catch(() => {});
+    } catch (e) {
+      made.replaceChildren(el('p', { class: 'setting-desc' }, `코드를 만들지 못했어요. ${e.message} 인터넷이 안 되면 아래 ‘기록 파일로 저장’을 써 주세요.`));
+    }
+    making = false;
+  };
+
+  // ② 코드 넣기 (받는 기기)
+  let pending = '';
+  try { pending = sessionStorage.getItem('moveCode') || ''; } catch {}
+  const codeInput = el('input', {
+    class: 'move-input', type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 7,
+    placeholder: '숫자 6자리', 'aria-label': '옮기기 코드 숫자 6자리', value: pending,
+  });
+  const takeCode = async () => {
+    const code = codeInput.value.replace(/\D/g, '');
+    if (code.length !== 6) { status.textContent = '숫자 6자리를 넣어 주세요.'; codeInput.focus(); return; }
+    status.textContent = '기록을 받고 있어요…';
+    try {
+      const { data } = await transferApi({ action: 'take', code });
+      const parsed = JSON.parse(data);
+      try { sessionStorage.removeItem('moveCode'); } catch {}
+      askReplace(status, parsed, '받은');
+    } catch (e) {
+      status.textContent = e.message;
+    }
+  };
+  codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') takeCode(); });
+
+  return el('section', { class: 'panel backup-panel', id: 'backup' },
     el('h2', { class: 'panel-title' }, '💾 기록 옮기기'),
-    el('p', { class: 'setting-desc' }, '기록 · 칭찬 스티커 · 우리 집 사진 카드 · 설정을 파일 하나로 저장해요. 새 휴대폰이나 선생님 태블릿에서 불러오면 그대로 이어서 할 수 있어요. 파일은 이 기기에만 저장되고 사이트로 보내지 않아요.'),
+    el('p', { class: 'setting-desc' }, '회원가입 없이 기록 · 칭찬 스티커 · 우리 마을 · 우리 집 사진 카드 · 설정을 새 휴대폰이나 선생님 태블릿으로 옮겨요. 휴대폰을 바꾸거나 브라우저 데이터를 지우기 전에 해 두세요.'),
+    el('div', { class: 'setting-name' }, '📲 코드 · QR로 옮기기'),
+    el('p', { class: 'setting-desc move-step' }, '① 지금 기록이 있는 기기에서'),
+    el('button', { class: 'more-games', onclick: makeCode }, el('span', {}, '🔢 옮기기 코드 만들기'), el('span', {}, '›')),
+    made,
+    el('p', { class: 'setting-desc move-step' }, '② 새 기기에서 코드 넣기 (QR을 찍었다면 숫자가 이미 들어 있어요)'),
+    el('div', { class: 'move-take' },
+      codeInput,
+      el('button', { class: 'pill-btn', onclick: takeCode }, '📥 불러오기')),
+    el('p', { class: 'setting-desc move-note' }, '코드를 만들 때만 기록을 사이트에 24시간 맡겨요. 이름 · 연락처는 받지 않고, 받아 가면 바로 지워요.'),
+    el('hr', { class: 'setting-sep' }),
+    el('div', { class: 'setting-name' }, '📁 파일로 옮기기 (인터넷 없이)'),
     el('button', { class: 'more-games', onclick: save }, el('span', {}, '📤 기록 파일로 저장'), el('span', {}, '›')),
     el('button', { class: 'more-games', onclick: () => input.click() }, el('span', {}, '📥 파일에서 불러오기'), el('span', {}, '›')),
+    el('p', { class: 'setting-desc move-note' }, '파일은 이 기기에만 저장되고 사이트로 보내지 않아요.'),
     input, status);
+}
+// 설정 탭의 기록 옮기기 칸으로 바로 감 (QR · 안내 카드에서)
+function goBackup() {
+  showHome('settings');
+  requestAnimationFrame(() => {
+    const panel = document.getElementById('backup');
+    panel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    panel?.querySelector('.move-input')?.value && panel.querySelector('.move-take .pill-btn')?.focus();
+  });
+}
+
+// 놀이를 10번 넘게 했는데 아직 기록을 옮겨 둔 적이 없으면, 결과 화면에서 한 번만 알려 줌
+function backupNudge() {
+  if (store.get('backupNudged', false) || store.get('backupDone', null)) return null;
+  if (store.get(SESSIONS_KEY, []).length < 10) return null;
+  store.set('backupNudged', dateKey(new Date()));
+  sendLog({ t: 'result', game: 'backup', page: 'nudge' });
+  return el('div', { class: 'backup-nudge pop' },
+    el('b', {}, '💾 기록을 안전하게 보관하세요'),
+    el('span', {}, '기록과 칭찬 스티커는 이 기기에만 있어서, 휴대폰을 바꾸거나 브라우저 데이터를 지우면 사라져요. 옮기기 코드나 파일로 미리 보관해 두세요.'),
+    settings.parentLock
+      ? el('small', {}, '설정 → 💾 기록 옮기기')
+      : el('button', { class: 'pill-btn', onclick: () => { sendLog({ t: 'result', game: 'backup', page: 'nudge-go' }); goBackup(); } }, '기록 옮기기 열기'));
 }
 
 /* ---------- 화면: 소개 · 사용 방법 ---------- */
@@ -6360,7 +6500,7 @@ function guideAbout() {
       el('ul', { class: 'guide-list' },
         el('li', {}, '쑥쑥 생각놀이는 집에서 하는 연습 도구예요. 진단이나 치료를 대신하지 않아요.'),
         el('li', {}, '아이를 맡고 계신 치료사 · 특수교사 선생님과 목표를 함께 정하면 더 좋아요.'),
-        el('li', {}, '로그인이 없어요. 아이의 학습 기록(점수 · 달력)은 이 기기의 브라우저에만 저장돼요.'),
+        el('li', {}, '로그인이 없어요. 아이의 학습 기록(점수 · 달력)은 이 기기의 브라우저에만 저장돼요. 휴대폰을 바꿀 때는 설정의 ‘💾 기록 옮기기’로 옮겨 주세요.'),
         el('li', {}, '사이트 운영을 위해 접속 정보(접속 시간 · IP 주소 · 기기 종류)를 모아요. ',
           el('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침 보기')),
         el('li', {}, '무료인지, 기록은 어디에 저장되는지 등 궁금한 점은 ',
@@ -7654,6 +7794,7 @@ function showResult(session, state) {
         el('span', {}, `서로 다른 날 ${MASTERY.times}번 연속 ${MASTERY.pct}% 넘게 맞혔어요! ${state.level < 2 ? '다음 단계를 해 볼 때예요.' : '정말 잘하고 있어요.'}`),
         levelUpButton(state.level < 2 ? `'${LEVELS[state.level + 1].name}'으로 올리기` : undefined)) : null,
       resultReward(session, state, logAct),
+      backupNudge(),
       resultNext(session, logAct),
       nextGame ? el('button', { class: 'btn-main next-game', onclick: () => { logAct('next', nextGame.id); playGame(nextGame, { via: 'next' }); } },
         el('small', {}, '▶ 다음 놀이'),
@@ -9098,6 +9239,7 @@ function logVisit() {
     // 놀이 소개 페이지의 '지금 해 보기'로 들어옴
     else if (/^[a-z]{2,12}$/.test(url.searchParams.get('play') || '')) page = `game-${url.searchParams.get('play')}`;
     else if (/^[a-z]{2,12}$/.test(url.searchParams.get('ws') || '')) page = `ws-${url.searchParams.get('ws')}`;
+    else if (url.searchParams.has('move')) page = 'move'; // 기록 옮기기 QR로 들어옴
     let changed = false;
     for (const k of ['qr', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content']) {
       if (url.searchParams.has(k)) { url.searchParams.delete(k); changed = true; }
@@ -9110,7 +9252,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 149;
+const APP_VERSION = 150;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
@@ -9125,6 +9267,18 @@ function openFromLink() {
       if (WORKSHEETS.some((w) => w.id === ws)) showWorksheets(ws);
       return;
     }
+    // 기록 옮기기 QR: ?move=123456 → 설정의 기록 옮기기 칸을 열고 코드를 넣어 둠 (새 버전으로 다시 불러와도 남게 sessionStorage에)
+    const move = (url.searchParams.get('move') || '').replace(/\D/g, '');
+    if (url.searchParams.has('move')) {
+      url.searchParams.delete('move');
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+    let pendingMove = move.length === 6 ? move : '';
+    try {
+      if (pendingMove) sessionStorage.setItem('moveCode', pendingMove);
+      else pendingMove = sessionStorage.getItem('moveCode') || '';
+    } catch {}
+    if (pendingMove) { goBackup(); return; }
     const id = url.searchParams.get('play');
     if (!id) return;
     url.searchParams.delete('play');
