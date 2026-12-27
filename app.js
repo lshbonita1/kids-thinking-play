@@ -410,7 +410,7 @@ const PHOTOS = {
 // 한 낱말에 사진 여러 장 (다중 예시: 그 사진 한 장이 아니라 '사과'라는 개념을 익히도록)
 // 파일: 이름.jpg, 이름_2.jpg, 이름_3.jpg … 한 문제 안에서는 같은 사진, 문제가 바뀌면 다시 고름
 // 사진을 바꾸면 올림 (사진은 하루 동안 저장해 두고 써서, 이름이 같으면 예전 사진이 보일 수 있음)
-const PHOTO_VER = 2;
+const PHOTO_VER = 3;
 const PHOTO_VARIANTS = { apple: 3, banana: 3, dog: 3, car: 3, butterfly: 3, flower: 3, balloon: 2, elephant: 2, airplane: 2, chick: 2, ball: 3, bee: 2, bicycle: 2, bus: 3, carrot: 3, cat: 3, cookie: 2, frog: 3, giraffe: 3, grapes: 2, orange: 3, penguin: 3, rabbit: 3, strawberry: 2, teddy: 2, whale: 3 };
 let photoPicks = {};
 const resetPhotoPicks = () => { photoPicks = {}; };
@@ -6988,7 +6988,7 @@ function guideAbout() {
           el('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침 보기')),
         el('li', {}, '무료인지, 기록은 어디에 저장되는지 등 궁금한 점은 ',
           el('a', { href: 'faq.html' }, '자주 묻는 질문'), '에 모아 두었어요.'),
-        el('li', {}, '실사 사진은 누구나 무료로 쓸 수 있는 사진(CC0 · 퍼블릭 도메인, 일부 얼굴 사진은 출처 표시 조건)이에요. ',
+        el('li', {}, '실사 사진은 누구나 무료로 쓸 수 있는 사진(CC0 · 퍼블릭 도메인, 일부 사진은 출처 표시 조건)과 쑥쑥 생각놀이가 AI로 만든 사진이에요. ',
           el('a', { href: 'https://github.com/lshbonita1/kids-thinking-play/blob/main/photos/CREDITS.md', target: '_blank', rel: 'noopener' }, '사진 출처 보기')))),
   ];
 }
@@ -9739,7 +9739,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 152;
+const APP_VERSION = 153;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶

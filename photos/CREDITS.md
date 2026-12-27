@@ -1,33 +1,34 @@
 # 사진 출처
 
 실사 사진은 [Openverse](https://openverse.org)와 [위키미디어 공용](https://commons.wikimedia.org)에서 찾은 **CC0(저작권 포기) · 퍼블릭 도메인** 사진, 그리고 출처를 밝히면 쓸 수 있는 **CC BY · CC BY-SA** 사진이에요.
+일부 사진(원본 칸에 'AI로 만든 사진'이라고 적힌 것)은 쑥쑥 생각놀이가 AI로 만든 사진이에요.
 사이트에 맞게 정사각형으로 자르고 크기를 줄였어요. 바꾼 사진도 원래 사진의 라이선스를 그대로 따라요. 찍어 주신 분들께 감사드려요.
 
 | 파일 | 그림 | 원본 | 찍은 분 | 라이선스 |
 |---|---|---|---|---|
-| `airplane.jpg` | 비행기 | [Free airplane blue sky photo](https://www.rawpixel.com/image/5906919/photo-image-cloud-public-domain-blue) | - | CC0 1.0 |
-| `apple.jpg` | 사과 | [Red Apple](https://stocksnap.io/photo/red-apple-OQGVJXG77S) | Mali Maeder | CC0 1.0 |
-| `balloon.jpg` | 풍선 | [Red Balloon](https://stocksnap.io/photo/red-balloon-V7HYCPZTHB) | Pawel Kadysz | CC0 1.0 |
-| `banana.jpg` | 바나나 | [Banana Fruit on White Background](https://www.rawpixel.com/image/5968637/banana-fruit-white-background) | - | CC0 1.0 |
+| `airplane.jpg` | 비행기 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `apple.jpg` | 사과 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `balloon.jpg` | 풍선 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `banana.jpg` | 바나나 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
 | `bee.jpg` | 벌 | [2014-08-life-of-pix-free-stock-photos-be](https://www.flickr.com/photos/98337688@N05/45506273821) | Allan Casilao | PDM 1.0 |
-| `butterfly.jpg` | 나비 | [Melissa blue butterfly (Plebejus melissa](https://www.flickr.com/photos/51986662@N05/52243937537) | USFWS Mountain Prairie | PDM 1.0 |
-| `car.jpg` | 자동차 | [Red Car](https://stocksnap.io/photo/red-car-77BA6D52D0) | Jay Mantri | CC0 1.0 |
-| `carrot.jpg` | 당근 | [Carrot Vegetables](https://stocksnap.io/photo/carrot-vegetables-VXT0GH53QR) | Suzy Hazelwood | CC0 1.0 |
+| `butterfly.jpg` | 나비 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `car.jpg` | 자동차 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `carrot.jpg` | 당근 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
 | `chick.jpg` | 병아리 | [Little baby chicks](https://www.rawpixel.com/image/6039608/little-baby-chicks-free-public-domain-cc0-photo) | - | CC0 1.0 |
-| `cow.jpg` | 젖소 | [Dairy Cow](https://www.flickr.com/photos/97116995@N07/15334218062) | JamesAnderson95 | CC0 1.0 |
-| `dog.jpg` | 강아지 | [Animals Puppy](https://stocksnap.io/photo/animals-puppy-OOH59BAHBL) | Torsten Dettlaff | CC0 1.0 |
+| `cow.jpg` | 젖소 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `dog.jpg` | 강아지 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
 | `egg.jpg` | 달걀 | [사진](https://www.rawpixel.com/image/5937329/free-public-domain-cc0-photo) | - | CC0 1.0 |
-| `elephant.jpg` | 코끼리 | [Baby elephant drinking water](https://www.rawpixel.com/image/6043403/photo-image-public-domain-nature-baby) | - | CC0 1.0 |
-| `flower.jpg` | 꽃 | [2022166-PINK FLOWER UNDER THE RAIN](https://www.flickr.com/photos/168583569@N03/51911606845) | amalthus | CC0 1.0 |
+| `elephant.jpg` | 코끼리 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `flower.jpg` | 꽃 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
 | `frog.jpg` | 개구리 | [Green Tree Frog This American green](https://www.rawpixel.com/image/4028992/photo-image-plant-leaf-summer) | U.S. Fish and Wildlife Service | CC0 1.0 |
 | `goal.jpg` | 골대 | [Zeller Park](https://www.flickr.com/photos/140641142@N05/52371785398) | dankeck | CC0 1.0 |
 | `grapes.jpg` | 포도 | [巨峰の房、窓辺.jpg](https://commons.wikimedia.org/wiki/File:%E5%B7%A8%E5%B3%B0%E3%81%AE%E6%88%BF%E3%80%81%E7%AA%93%E8%BE%BA.jpg) | Kanko* | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `honey.jpg` | 꿀 | [Small Honey Jar with Honeycomb](https://www.flickr.com/photos/184594136@N08/51330638681) | Alabama Extension | CC0 1.0 |
-| `milk.jpg` | 우유 | [Glass Milk](https://stocksnap.io/photo/glass-milk-P2QSUXKCN5) | Krzysztof Puszczyński | CC0 1.0 |
+| `milk.jpg` | 우유 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
 | `notebook.jpg` | 공책 | [Paper Notebook](https://stocksnap.io/photo/paper-notebook-8OQDMSXGTN) | Copper and Wild | CC0 1.0 |
 | `pencil.jpg` | 연필 | [Colorful Pencils](https://stocksnap.io/photo/colorful-pencils-UFDTNK6BWQ) | Artsy Crafty | CC0 1.0 |
 | `toothbrush.jpg` | 칫솔 | [Toothbrush Toothpaste](https://stocksnap.io/photo/toothbrush-toothpaste-UD9953XS1H) | WDnet Studio | CC0 1.0 |
-| `umbrella.jpg` | 우산 | [Free colorful umbrellas sky image](https://www.rawpixel.com/image/5904588/photo-image-public-domain-art-sky) | - | CC0 1.0 |
+| `umbrella.jpg` | 우산 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
 | `whale.jpg` | 고래 | [Humpback whale jumping, marine life](https://www.rawpixel.com/image/8752781/photo-image-public-domain-ocean-water) | usembassynewzealand | CC0 1.0 |
 
 ## 얼굴 사진 (출처 표시 필요)
@@ -41,21 +42,21 @@
 | `face_sad.jpg` | 우는 얼굴 | [Crying-girl.jpg](https://commons.wikimedia.org/wiki/File:Crying-girl.jpg) | Crimfants | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
 | `face_angry.jpg` | 화난 얼굴 | [Child's Angry Face.jpg](https://commons.wikimedia.org/wiki/File:Child%27s_Angry_Face.jpg) | Babyaimeesmom | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | `face_scared.jpg` | 무서워하는 얼굴 | [Scared Girl.jpg](https://commons.wikimedia.org/wiki/File:Scared_Girl.jpg) | Victor Bezrukov | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
-| `ball.jpg` | 공 | [Soccer Ball (46208304925).jpg](https://commons.wikimedia.org/wiki/File:Soccer_Ball_(46208304925).jpg) | Wutthichai Charoenburi from Bangkok | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
-| `bicycle.jpg` | 자전거 | [The Red Bicycle.](https://www.flickr.com/photos/88123769@N02/15655615295) | Bernard Spragg | CC0 1.0 |
-| `bus.jpg` | 버스 | [A yellow bus parked beside a road with a mountainous backgro](https://wordpress.org/photos/photo/4369f2bcce/) | Bijay Kumal | CC0 1.0 |
-| `cat.jpg` | 고양이 | [Burt the Grey Tabby Kitten (8055196137).jpg](https://commons.wikimedia.org/wiki/File:Burt_the_Grey_Tabby_Kitten_(8055196137).jpg) | Found Animals Foundation from Los Angeles, United States | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
-| `cookie.jpg` | 과자 | [Choc-Chip-Cookie.jpg](https://commons.wikimedia.org/wiki/File:Choc-Chip-Cookie.jpg) | Evan-Amos | 퍼블릭 도메인 |
-| `fish.jpg` | 물고기 | [Goldfish](https://www.flickr.com/photos/26002238@N05/2570634950) | C_K_L | PDM 1.0 |
-| `giraffe.jpg` | 기린 | [Rothschild's Giraffe Portrait Image01.jpg](https://commons.wikimedia.org/wiki/File:Rothschild%27s_Giraffe_Portrait_Image01.jpg) | Timothy Akolamazima | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| `orange.jpg` | 오렌지 | [Orange Fruit Close-up.jpg](https://commons.wikimedia.org/wiki/File:Orange_Fruit_Close-up.jpg) | freestock.ca | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
-| `penguin.jpg` | 펭귄 | [penguin](https://www.flickr.com/photos/141457238@N03/26834524313) | code84 | CC0 1.0 |
-| `pig.jpg` | 돼지 | [Contre-jour photograph of a standing piglet at sunset with c](https://commons.wikimedia.org/wiki/File:Contre-jour_photograph_of_a_standing_piglet_at_sunset_with_colorful_sky_in_Don_Det_Laos.jpg) | Basile Morin | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| `rabbit.jpg` | 토끼 | [Cute rabbit white background](https://www.rawpixel.com/image/6033281/photo-image-public-domain-nature-cute) | - | CC0 1.0 |
-| `rice.jpg` | 밥 | [Steamed rice in bowl 01.jpg](https://commons.wikimedia.org/wiki/File:Steamed_rice_in_bowl_01.jpg) | Anna Frodesiak | CC0 1.0 |
-| `strawberry.jpg` | 딸기 | [Fresh strawberry white background](https://www.rawpixel.com/image/6031439/photo-image-background-public-domain-plant) | - | CC0 1.0 |
-| `teddy.jpg` | 곰인형 | [Teddy bear early 1900s - Smithsonian Museum of Natural Histo](https://commons.wikimedia.org/wiki/File:Teddy_bear_early_1900s_-_Smithsonian_Museum_of_Natural_History.jpg) | Smithsonian Museum of Natural History | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) |
-| `watermelon.jpg` | 수박 | [Watermelon](https://www.flickr.com/photos/154960850@N02/40041737880) | vtc160094694 | CC0 1.0 |
+| `ball.jpg` | 공 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `bicycle.jpg` | 자전거 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `bus.jpg` | 버스 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `cat.jpg` | 고양이 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `cookie.jpg` | 과자 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `fish.jpg` | 물고기 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `giraffe.jpg` | 기린 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `orange.jpg` | 오렌지 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `penguin.jpg` | 펭귄 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `pig.jpg` | 돼지 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `rabbit.jpg` | 토끼 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `rice.jpg` | 밥 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `strawberry.jpg` | 딸기 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `teddy.jpg` | 곰인형 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
+| `watermelon.jpg` | 수박 | AI로 만든 사진 (2026-12-27) | 쑥쑥 생각놀이 | - |
 | `apple_2.jpg` | 사과 (다른 사진) | [Red Apple.jpg](https://commons.wikimedia.org/wiki/File:Red_Apple.jpg) | Abhijit Tembhekar from Mumbai, India | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | `apple_3.jpg` | 사과 (다른 사진) | [Liat Portal for Foodie Disorder - Red Apple (Whole Fruit).jp](https://commons.wikimedia.org/wiki/File:Liat_Portal_for_Foodie_Disorder_-_Red_Apple_(Whole_Fruit).jpg) | HaJunkiyada | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | `banana_2.jpg` | 바나나 (다른 사진) | [Bananas on black background 02.jpg](https://commons.wikimedia.org/wiki/File:Bananas_on_black_background_02.jpg) | Krzysztof Golik | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
