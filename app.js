@@ -124,6 +124,7 @@ const settings = {
   level: store.get('level', 0), // 처음엔 쉬움부터
   voice: store.get('voice', ''), // 고른 목소리 이름 (없으면 자동)
   pitch: store.get('pitch', 1.1), // 목소리 높이: 높을수록 밝고 어린 느낌 (기본: 보통)
+  engine: store.get('engine', 'pulip'), // 목소리: pulip 쑥쑥 목소리(어느 기기나 같음) · device 이 기기 목소리
   rate: store.get('rate', 0.85), // 빠르기 (기본: 조금 느리게 — 천천히 말하면 더 부드럽게 들림)
   tips: store.get('tips', true), // 놀이를 시작할 때 보호자 도움말 보이기
   missSound: store.get('missSound', false), // 틀렸을 때 효과음 (소리에 예민한 아이가 많아 기본은 끔)
@@ -170,11 +171,118 @@ if ('speechSynthesis' in window) {
   speechSynthesis.addEventListener?.('voiceschanged', pickKoreanVoice);
 }
 
+/* 쑥쑥 목소리: 풀잎TTS(Apache-2.0)의 '서리'(차분하고 부드러운 여자 목소리)를 이 기기 안에서 만들어 읽음
+   → 어느 기기 · 브라우저에서나 같은 목소리. 서버로 보내는 글자는 없음 (vendor/pulip-1.0.0)
+   처음 한 번 약 9.6MB(모델 + 엔진)를 받고 그 뒤로는 저장된 것을 씀.
+   받는 동안 · 이 브라우저에서 안 될 때 · 설정에서 '이 기기 목소리'를 고르면 기기 기본 목소리로 읽음 */
+const PULIP_BASE = 'vendor/pulip-1.0.0/';
+const PULIP_VOICE = 1; // 0 풀잎 · 1 서리 · 2 바람
+// 목소리 높이 설정 → [반음, 억양 폭]. 보통도 조금 밝게(+1.5), 억양 폭은 좁혀(0.85) 차분하고 안정감 있게 (2026-12-27 보호자가 고름)
+const PULIP_TONE = { 1.1: [1.5, 0.85], 1.4: [2.5, 0.85], 1.7: [3.5, 0.85] };
+const PULIP_RATE = 24000;
+const PULIP_WAIT_MS = 6000; // 처음 받는 중이면 이만큼 기다렸다가, 그래도 안 되면 기기 목소리로
+const pulip = { worker: null, state: 'idle', id: 0, job: null, nodes: [], cache: new Map() };
+function pulipSupported() {
+  return typeof WebAssembly === 'object' && typeof Worker === 'function' && 'DecompressionStream' in window
+    && typeof BigInt64Array === 'function' && !!(window.AudioContext || window.webkitAudioContext);
+}
+function usePulip() { return settings.engine === 'pulip' && pulip.state !== 'failed' && pulipSupported(); }
+function pulipLoad() {
+  if (pulip.state !== 'idle' || !usePulip()) return;
+  pulip.state = 'loading';
+  try {
+    pulip.worker = new Worker(PULIP_BASE + 'voice-worker.js', { type: 'module' });
+  } catch { pulipFail(); return; }
+  pulip.worker.onerror = () => pulipFail();
+  pulip.worker.onmessage = ({ data: m }) => {
+    const job = pulip.job;
+    if (m.type === 'ready') {
+      pulip.state = 'ready';
+      if (job && !job.sent) { clearTimeout(job.timer); pulipPost(job); }
+    } else if (m.type === 'error') {
+      if (m.id === undefined) pulipFail();
+      else if (job && m.id === job.id && !job.started) { pulip.job = null; deviceSpeak(job.text); }
+    } else if (m.type === 'chunk' && job && m.id === job.id) {
+      job.pcm.push(m.pcm);
+      if (m.last) {
+        pulip.cache.set(job.key, job.pcm);
+        if (pulip.cache.size > 80) pulip.cache.delete(pulip.cache.keys().next().value);
+      }
+      pulipPlay(job, m.pcm, m.last);
+    }
+  };
+  pulip.worker.postMessage({ type: 'init' });
+}
+// 이 브라우저에서 엔진을 못 띄우면 이번 방문 동안은 기기 목소리로
+function pulipFail() {
+  pulip.state = 'failed';
+  try { pulip.worker?.terminate(); } catch {}
+  pulip.worker = null;
+  const job = pulip.job;
+  if (job && !job.started) { clearTimeout(job.timer); pulip.job = null; deviceSpeak(job.text); }
+}
+function pulipPost(job) {
+  job.sent = true;
+  pulip.worker.postMessage({ type: 'speak', id: job.id, text: job.text, voice: PULIP_VOICE, speed: settings.rate, pitch: (PULIP_TONE[settings.pitch] ?? PULIP_TONE[1.1])[0], range: (PULIP_TONE[settings.pitch] ?? PULIP_TONE[1.1])[1] });
+}
+function soundCtx() {
+  // 아이폰은 옆면 무음 스위치가 켜져 있으면 웹 소리가 안 나서, 말소리는 들리게 '재생' 소리로 알림 (iOS 16.4+)
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch {}
+  audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+// 문장마다 받는 대로 이어서 재생 (문장 사이 0.3초 쉼)
+function pulipPlay(job, pcm, last) {
+  if (pcm.length) {
+    const ctx = soundCtx();
+    const buf = ctx.createBuffer(1, pcm.length, PULIP_RATE);
+    buf.getChannelData(0).set(pcm);
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    gain.gain.value = 0.9;
+    src.buffer = buf;
+    src.connect(gain).connect(ctx.destination);
+    const t = Math.max(ctx.currentTime + 0.03, job.next || 0);
+    src.start(t);
+    job.next = t + buf.duration + 0.3;
+    job.started = true;
+    job.lastSrc = src;
+    pulip.nodes.push(src);
+  }
+  if (!last) return;
+  const done = () => { if (pulip.job === job) { clearTimeout(job.guard); pulip.job = null; pulip.nodes = []; ttsState(false); } };
+  if (!job.lastSrc) { done(); return; }
+  job.lastSrc.onended = done;
+  // 화면을 한 번도 안 만져 소리가 잠긴 기기에서는 끝나지 않으므로, 끝날 때쯤 아직 잠겨 있으면 멈춤 (나중에 뒤늦게 나오지 않게)
+  job.guard = setTimeout(() => { if (pulip.job === job && audioCtx?.state !== 'running') stopSpeak(); }, (job.next - audioCtx.currentTime) * 1000 + 1500);
+}
+function pulipSpeak(text) {
+  stopSpeak();
+  try { soundCtx(); } catch { deviceSpeak(text); return; }
+  const job = { id: pulip.id, text, key: `${settings.rate}|${settings.pitch}|${text}`, pcm: [] };
+  pulip.job = job;
+  ttsState(true);
+  const hit = pulip.cache.get(job.key);
+  if (hit) { job.sent = true; hit.forEach((p, i) => pulipPlay(job, p, i === hit.length - 1)); return; }
+  if (pulip.state === 'ready') { pulipPost(job); return; }
+  pulipLoad();
+  job.timer = setTimeout(() => { if (pulip.job === job && !job.sent) { pulip.job = null; deviceSpeak(text); } }, PULIP_WAIT_MS);
+}
+
 // force: 말하기 카드처럼 소리 설정과 상관없이 꼭 말해야 할 때
 function speak(text, force = false) {
-  if ((!settings.sound && !force) || !('speechSynthesis' in window)) return;
+  if (!settings.sound && !force) return;
   // 느낌표는 차분한 말투로, 물결표는 빼서 부드럽게 읽음 (화면 글자는 그대로)
-  const u = new SpeechSynthesisUtterance(String(text).replace(/!+/g, '.').replace(/~/g, ''));
+  const t = String(text).replace(/!+/g, '.').replace(/~/g, '');
+  if (usePulip()) pulipSpeak(t);
+  else { if (pulip.job) stopSpeak(); deviceSpeak(t); }
+}
+
+// 기기 기본 목소리로 읽기
+function deviceSpeak(text) {
+  if (!('speechSynthesis' in window)) { ttsState(false); return; }
+  const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ko-KR';
   if (koVoice) u.voice = koVoice;
   u.rate = settings.rate;
@@ -192,7 +300,7 @@ function speak(text, force = false) {
   };
   u.onstart = () => { ttsState(true); try { sessionStorage.removeItem('ttsFailed'); } catch {} };
   clearTimeout(ttsTimer);
-  ttsTimer = setTimeout(() => { if (!speechSynthesis.speaking) ttsState(false); }, 3000 + String(text).length * 260 / settings.rate);
+  ttsTimer = setTimeout(() => { if (!speechSynthesis.speaking) ttsState(false); }, 3000 + text.length * 260 / settings.rate);
   if (ttsProblem()) ttsHelpOnce();
   // 아이패드에서 음성이 '일시 정지' 상태로 멈춰 있는 경우가 있어 풀어 줌
   speechSynthesis.resume();
@@ -214,12 +322,19 @@ function ttsState(on) {
   });
 }
 function stopSpeak() {
+  pulip.id++;
+  if (pulip.job) { clearTimeout(pulip.job.timer); clearTimeout(pulip.job.guard); }
+  pulip.job = null;
+  for (const n of pulip.nodes) { n.onended = null; try { n.stop(); } catch {} }
+  pulip.nodes = [];
+  pulip.worker?.postMessage({ type: 'cancel', id: pulip.id });
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   clearTimeout(ttsTimer);
   ttsState(false);
 }
 // 읽어 주기가 안 되는 이유 (목소리 목록을 아직 못 받았으면 알 수 없어서 null)
 function ttsProblem() {
+  if (usePulip()) return null;
   if (!('speechSynthesis' in window)) return '이 브라우저는 읽어 주기를 지원하지 않아요. 크롬이나 사파리로 열어 주세요.';
   if (speechSynthesis.getVoices().length && !koreanVoices().length) return '이 기기에 한국어 음성이 없어요. 기기 설정 → 텍스트 음성 변환에서 한국어 음성을 받아 주세요.';
   return null;
@@ -229,9 +344,12 @@ function ttsHelpOnce() {
   try { if (sessionStorage.getItem('ttsHelp')) return; sessionStorage.setItem('ttsHelp', '1'); } catch {}
   toast(`🔇 ${ttsProblem() ?? '말소리가 나지 않았어요. 무음 모드를 끄고 볼륨을 올려 주세요.'}`);
 }
+function isSpeaking() {
+  return !!pulip.job || ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending));
+}
 // 🔊 단추: 읽는 중이면 멈추고, 아니면 다시 읽음. 소리가 꺼져 있거나 안 되는 기기면 이유를 알려 줌
 function speakToggle(text) {
-  if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) { stopSpeak(); return; }
+  if (isSpeaking()) { stopSpeak(); return; }
   if (!settings.sound) { toast('🔇 소리가 꺼져 있어요. 설정 → 🔊 소리를 켜 주세요.'); return; }
   const problem = ttsProblem();
   if (problem) { toast(`🔇 ${problem}`); return; }
@@ -244,6 +362,7 @@ function unlockSound() {
     audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
   } catch {}
+  if (settings.sound) pulipLoad(); // 쑥쑥 목소리를 미리 받아 둠
   if ('speechSynthesis' in window && settings.sound) {
     const silent = new SpeechSynthesisUtterance(' ');
     silent.volume = 0;
@@ -6082,7 +6201,7 @@ function voiceNotice() {
       el('button', { class: 'vn-go', onclick: () => showHome('settings') }, '방법 보기'),
       el('button', { class: 'vn-close', onclick: () => { store.set('voiceNoticeOff', true); slot.remove(); } }, '닫기'))));
   setTimeout(() => {
-    if (!slot.isConnected) return;
+    if (!slot.isConnected || usePulip()) return;
     if (!('speechSynthesis' in window)) show('크롬이나 사파리로 열면 말소리가 나요.');
     else if (speechSynthesis.getVoices().length && !koreanVoices().length) show('기기 설정의 ‘텍스트 음성 변환’에서 한국어 음성을 받으면 소리가 나요.');
   }, 2500);
@@ -6475,11 +6594,19 @@ function voiceSettings() {
   },
   el('option', { value: '' }, '자동으로 고르기'),
   voices.map((v, k) => el('option', { value: v.name, selected: v.name === settings.voice }, k === 0 && voiceScore(v) > 0 ? `${v.name} (부드러움 추천)` : v.name)));
+  const ENGINE_OPTIONS = [{ v: 'pulip', name: '쑥쑥 목소리' }, { v: 'device', name: '이 기기 목소리' }];
+  const device = settings.engine === 'device' || !pulipSupported();
   return el('div', { class: 'voice-box' },
     el('div', { class: 'setting-name' }, '🗣️ 목소리'),
-    voices.length > 1 ? select : el('p', { class: 'setting-desc' },
-      voices.length ? `이 기기의 한국어 목소리: ${voices[0].name}` : '이 기기에서 한국어 목소리를 찾지 못했어요.'),
-    el('p', { class: 'setting-desc voice-help' }, '더 부드러운 목소리를 받을 수 있어요 — 아이폰 · 아이패드: 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성 › 한국어에서 "유나(향상됨 또는 프리미엄)" 받기 · 갤럭시: 설정 › 일반 › 텍스트 음성 변환에서 "Google 음성 인식 및 합성"의 한국어 음성 받기'),
+    pulipSupported() ? optionSeg(ENGINE_OPTIONS, settings.engine, 'engine') : null,
+    !device ? el('p', { class: 'setting-desc' }, pulip.state === 'failed'
+      ? '이 기기에서 쑥쑥 목소리를 불러오지 못해서 지금은 기기 목소리로 읽어요. 사이트를 다시 열면 또 시도해요.'
+      : '부드러운 여자 목소리로, 어느 기기에서나 똑같이 들려요. 처음 한 번 약 10MB를 받아요(와이파이 추천). 목소리: 풀잎TTS(서리), 이 기기 안에서 만들어요.')
+      : null,
+    !pulipSupported() ? el('p', { class: 'setting-desc' }, '이 브라우저에서는 쑥쑥 목소리가 안 돼서 기기 목소리로 읽어요. 최신 크롬이나 사파리에서는 쑥쑥 목소리가 나와요.') : null,
+    device ? (voices.length > 1 ? select : el('p', { class: 'setting-desc' },
+      voices.length ? `이 기기의 한국어 목소리: ${voices[0].name}` : '이 기기에서 한국어 목소리를 찾지 못했어요.')) : null,
+    !device ? null : el('p', { class: 'setting-desc voice-help' }, '더 부드러운 목소리를 받을 수 있어요 — 아이폰 · 아이패드: 설정 › 손쉬운 사용 › 읽기 및 말하기 › 음성 › 한국어에서 "유나(향상됨 또는 프리미엄)" 받기 · 갤럭시: 설정 › 일반 › 텍스트 음성 변환에서 "Google 음성 인식 및 합성"의 한국어 음성 받기'),
     el('div', { class: 'setting-desc voice-label' }, '목소리 높이'),
     optionSeg(PITCH_OPTIONS, settings.pitch, 'pitch'),
     el('div', { class: 'setting-desc voice-label' }, '빠르기'),
@@ -6566,7 +6693,9 @@ function settingsTab() {
         },
       }, el('span', {}, '🔈 소리 시험하기'), el('span', {}, '▶')),
       el('p', { class: 'setting-desc sound-help' },
-        '소리가 안 나면: 무음 모드를 끄고 볼륨을 올려 주세요. 효과음만 나고 말소리가 안 나면 기기 설정의 ‘텍스트 음성 변환’에서 한국어 음성을 받아 주세요.')),
+        usePulip()
+          ? '소리가 안 나면: 무음 모드를 끄고 볼륨을 올려 주세요. 처음에는 쑥쑥 목소리를 받는 동안 몇 초 걸릴 수 있어요.'
+          : '소리가 안 나면: 무음 모드를 끄고 볼륨을 올려 주세요. 효과음만 나고 말소리가 안 나면 기기 설정의 ‘텍스트 음성 변환’에서 한국어 음성을 받아 주세요.')),
     el('section', { class: 'panel' },
       el('h2', { class: 'panel-title' }, '🔒 아이 혼자 쓸 때'),
       switchRow('parentLock', '🔒 보호자 잠금', '켜면 놀이 중 나가기(✕) · 패스, 기록 · 설정 메뉴를 2초 동안 꾹 눌러야 열려요')),
@@ -6886,7 +7015,7 @@ function guideHowto() {
 }
 
 function showGuide(section) {
-  window.speechSynthesis?.cancel();
+  stopSpeak();
   const tabs = [{ id: 'about', name: '소개' }, { id: 'howto', name: '사용 방법' }];
   mount(el('div', { class: 'screen guide' },
     el('header', { class: 'guide-top' },
@@ -6916,7 +7045,7 @@ function tabBar(current) {
 }
 
 function showHome(tab) {
-  window.speechSynthesis?.cancel();
+  stopSpeak();
   // 버튼에서 바로 불리면 이벤트가 넘어오므로, 글자가 아니면 마지막으로 본 탭으로
   if (typeof tab !== 'string' || !HOME_TABS.some((t) => t.id === tab)) tab = store.get('homeTab', 'today');
   store.set('homeTab', tab);
@@ -7063,7 +7192,7 @@ function helperCard(folded = false) {
 }
 
 function toolScreen(title, ...kids) {
-  window.speechSynthesis?.cancel();
+  stopSpeak();
   return mount(el('div', { class: 'screen guide tool' },
     el('header', { class: 'guide-top' },
       el('button', { class: 'icon-btn', 'aria-label': '돌아가기', onclick: () => showHome() }, '←'),
@@ -7836,7 +7965,7 @@ function playSession(session) {
   // ✕를 실수로 눌러도 바로 끝나지 않게 한 번 묻기 (계속하기를 크게)
   const askQuit = () => {
     if (screenEl.querySelector('.quit-ask')) return;
-    window.speechSynthesis?.cancel();
+    stopSpeak();
     const close = () => box.remove();
     const box = el('div', { class: 'quit-ask', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'quit-title', onclick: (e) => { if (e.target === box) close(); } },
       el('div', { class: 'quit-card' },
@@ -8563,7 +8692,7 @@ const VILLAGE_GROUND = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" ar
 </svg>`;
 
 function showVillage() {
-  window.speechSynthesis?.cancel();
+  stopSpeak();
   const at = VILLAGE_PLACES.find((p) => p.id === store.get('villagePos', '')) ?? { x: 50, y: 50 };
   const talk = el('span', { class: 'vtalk' }, '어디 갈까?');
   const walker = el('div', { class: 'vwalker', style: `left:${at.x}%;top:${at.y}%` }, hero('smile'), talk);
@@ -8699,7 +8828,7 @@ function confetti() {
 
 // 도장판 · 배지
 function showStamps() {
-  window.speechSynthesis?.cancel();
+  stopSpeak();
   const counts = villageCounts();
   const got = earnedBadges();
   mount(el('div', { class: 'screen guide tool' },
@@ -8738,7 +8867,7 @@ function openPlace(id) {
 
 // 장면: 할 일을 한 단계씩. step = { icon, say, view(done, alive) }
 function playScene(scene) {
-  window.speechSynthesis?.cancel();
+  stopSpeak();
   let k = 0;
   const strip = el('div', { class: 'schedule-strip scene-strip' });
   const stage = el('main', { class: 'stage scene-stage' });
@@ -9491,7 +9620,7 @@ const ROOM_SLOTS = 9;
 const roomStars = () => stickerCount() + villageDone() + villageBonus();
 
 function showRoom() {
-  window.speechSynthesis?.cancel();
+  stopSpeak();
   const stars = roomStars();
   const room = store.get('room', Array(ROOM_SLOTS).fill(null));
   const save = () => { store.set('room', room); showRoomBody(); };
@@ -9610,7 +9739,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 151;
+const APP_VERSION = 152;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶

@@ -67,6 +67,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(networkFirst(req, key));
     return;
   }
+  // 쑥쑥 목소리 엔진 · 모델 (vendor/이름-버전/ 이라 한 번 받으면 계속 씀 → 오프라인에서도 목소리가 나옴)
+  if (path.startsWith('/vendor/')) {
+    e.respondWith(cacheFirst(req, STATIC_CACHE));
+    return;
+  }
   if (/^\/(photos|icons|media)\//.test(path) || /\.(js|css|webmanifest|png|jpg|svg)$/.test(path)) {
     e.respondWith(cacheFirst(req, /\.(js|css)$/.test(path) ? CORE_CACHE : STATIC_CACHE));
   }
