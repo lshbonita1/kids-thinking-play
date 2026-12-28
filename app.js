@@ -6111,7 +6111,7 @@ function todayTab() {
       // 사업자 정보 (전자상거래법 · 정보통신망법 표시)
       el('p', { class: 'home-foot-biz' },
         '상호 쑥쑥 생각놀이 · 대표 이상희 · 사업자등록번호 547-48-01437', el('br'),
-        '010-9123-4687 · lshbonita1@gmail.com')),
+        '경기도 군포시 · 010-9123-4687 · lshbonita1@gmail.com')),
   ];
 }
 
@@ -9739,7 +9739,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 155;
+const APP_VERSION = 156;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶

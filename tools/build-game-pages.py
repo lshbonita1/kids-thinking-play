@@ -191,7 +191,7 @@ def page(title, desc, path, body, og_title=None, schema=''):
     <footer>
       <a href="/">쑥쑥 생각놀이 홈</a> · <a href="/games/">놀이 모아 보기</a> · <a href="/faq.html">자주 묻는 질문</a> · <a href="/teacher.html">선생님 안내</a> · <a href="/guide/">안내 글</a> · <a href="/privacy.html">개인정보처리방침</a> · <a href="/terms.html">이용약관</a><br>
       천천히 배우는 아이를 위한 무료 그림 놀이 · 회원가입 · 광고 없음<br>
-      <small>상호 쑥쑥 생각놀이 · 대표 이상희 · 사업자등록번호 547-48-01437 · 010-9123-4687 · lshbonita1@gmail.com</small><br>
+      <small>상호 쑥쑥 생각놀이 · 대표 이상희 · 사업자등록번호 547-48-01437 · 경기도 군포시 · 010-9123-4687 · lshbonita1@gmail.com</small><br>
       <small>고친 날 <time datetime="{TODAY}">{TODAY}</time></small>
     </footer>
   </main>
