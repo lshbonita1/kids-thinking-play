@@ -322,6 +322,7 @@ function ttsState(on) {
   });
 }
 function stopSpeak() {
+  stopVoice();
   pulip.id++;
   if (pulip.job) { clearTimeout(pulip.job.timer); clearTimeout(pulip.job.guard); }
   pulip.job = null;
@@ -3327,11 +3328,99 @@ const waitGame = {
   },
 };
 
-/* ---------- 내 사진 (우리 사진 찾기 · 우리 집 말하기 카드) ---------- */
-// 사진은 서버로 보내지 않고 이 기기(브라우저)에만 저장. 320px 정사각형으로 줄여 저장 공간을 아낌
+/* ---------- 우리 아이 카드: 내 사진 · 보호자 목소리 (우리 사진 찾기 · 우리 집 말하기 카드 · 오늘의 학습) ---------- */
+// 사진과 목소리는 서버로 보내지 않고 이 기기(브라우저)의 IndexedDB에만 저장 (localStorage 5MB 한계를 피함)
+// 카드 목록(번호 · 이름)만 localStorage에 두고, 사진 · 목소리는 'img:번호' · 'voice:번호'로 IndexedDB에 둠
+// 예전(v156까지)에는 사진을 localStorage에 글자(data URL)로 저장했음 → 처음 열 때 IndexedDB로 옮김
 const FAMILY_KEY = 'familyPhotos';
 const TALK_CUSTOM_KEY = 'talkCustom';
+const CARD_KEYS = [FAMILY_KEY, TALK_CUSTOM_KEY];
+const CARD_PX = 400;          // 사진은 400px 정사각형 JPEG로 줄여 저장 (장당 30KB 안팎)
+const VOICE_MAX_MS = 6000;    // 녹음은 6초까지 (카드 한 장에 한마디)
 
+let mediaDbP = null;
+function mediaDb() {
+  mediaDbP ??= new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('idb'));
+    const req = indexedDB.open('ssuk-media', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('media');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('idb'));
+    req.onblocked = () => reject(new Error('idb'));
+  });
+  mediaDbP.catch(() => { mediaDbP = null; });
+  return mediaDbP;
+}
+function mediaWrite(fn) {
+  return mediaDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction('media', 'readwrite');
+    fn(tx.objectStore('media'));
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error('idb'));
+  }));
+}
+function mediaAll() {
+  return mediaDb().then((db) => new Promise((resolve, reject) => {
+    const st = db.transaction('media').objectStore('media');
+    const keys = st.getAllKeys();
+    const vals = st.getAll();
+    vals.onsuccess = () => resolve(keys.result.map((k, i) => [k, vals.result[i]]));
+    vals.onerror = () => reject(vals.error);
+  }));
+}
+
+// 화면에서 쓰는 주소 (blob: URL). 열 때 한 번 다 읽어 둠 (카드는 많아야 수십 장)
+const mediaUrls = new Map();
+let mediaLoaded = false;
+function mediaRemember(key, blob) {
+  if (mediaUrls.has(key)) URL.revokeObjectURL(mediaUrls.get(key));
+  mediaUrls.set(key, URL.createObjectURL(blob));
+}
+function mediaForget(key) {
+  if (mediaUrls.has(key)) URL.revokeObjectURL(mediaUrls.get(key));
+  mediaUrls.delete(key);
+}
+const dataUrlBlob = (url) => fetch(url).then((r) => r.blob());
+const blobDataUrl = (blob) => new Promise((resolve, reject) => {
+  const fr = new FileReader();
+  fr.onload = () => resolve(fr.result);
+  fr.onerror = () => reject(fr.error);
+  fr.readAsDataURL(blob);
+});
+
+// 예전 방식(localStorage 안의 사진 글자)을 IndexedDB로 옮김. 다 옮긴 다음에만 목록에서 사진 글자를 지움
+async function migrateCardPhotos() {
+  for (const key of CARD_KEYS) {
+    const list = store.get(key, []);
+    const old = list.filter((p) => typeof p.img === 'string' && p.img.startsWith('data:'));
+    if (!old.length) continue;
+    const blobs = await Promise.all(old.map((p) => dataUrlBlob(p.img)));
+    await mediaWrite((st) => old.forEach((p, i) => st.put(blobs[i], `img:${p.id}`)));
+    old.forEach((p, i) => mediaRemember(`img:${p.id}`, blobs[i]));
+    store.set(key, list.map(({ img, ...p }) => (img?.startsWith('data:') ? p : { ...p, img })));
+  }
+}
+
+async function loadMedia() {
+  try {
+    for (const [k, v] of await mediaAll()) if (v instanceof Blob) mediaRemember(k, v);
+    await migrateCardPhotos();
+  } catch {}
+  mediaLoaded = true;
+  // 말하기 탭이 먼저 열려 있었으면 사진을 넣어 다시 그림
+  if (document.querySelector('.screen.home .talk-group') && store.get('homeTab', 'today') === 'talk') showHome('talk');
+}
+
+// 카드 목록 + 사진 · 목소리 주소 (사진을 못 찾은 카드는 빼고 보여 줌)
+const cardImg = (p) => mediaUrls.get(`img:${p.id}`) || p.img || '';
+const cardList = (key) => store.get(key, [])
+  .map((p) => ({ ...p, img: cardImg(p), voice: mediaUrls.get(`voice:${p.id}`) || null }))
+  .filter((p) => p.img || !mediaLoaded);
+const familyList = () => cardList(FAMILY_KEY);
+const talkCustomList = () => cardList(TALK_CUSTOM_KEY);
+const myCardCount = () => familyList().length + talkCustomList().length;
+
+// 사진 고르기 → 가운데를 정사각형으로 잘라 400px JPEG로 줄임
 function pickPhoto() {
   return new Promise((resolve) => {
     const input = el('input', { type: 'file', accept: 'image/*' });
@@ -3342,10 +3431,10 @@ function pickPhoto() {
       img.onload = () => {
         const side = Math.min(img.width, img.height);
         const c = document.createElement('canvas');
-        c.width = c.height = 320;
-        c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 320, 320);
+        c.width = c.height = CARD_PX;
+        c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, CARD_PX, CARD_PX);
         URL.revokeObjectURL(img.src);
-        resolve(c.toDataURL('image/jpeg', 0.8));
+        c.toBlob((blob) => resolve(blob ? { blob, dataUrl: () => c.toDataURL('image/jpeg', 0.8) } : null), 'image/jpeg', 0.8);
       };
       img.onerror = () => resolve(null);
       img.src = URL.createObjectURL(file);
@@ -3357,7 +3446,7 @@ function pickPhoto() {
 // 저장 공간이 모자라면 false
 function savePhotoList(key, list) {
   try {
-    localStorage.setItem(key, JSON.stringify(list));
+    localStorage.setItem(key, JSON.stringify(list.map(({ voice, ...p }) => (p.img?.startsWith('blob:') ? (({ img, ...q }) => q)(p) : p))));
     return true;
   } catch {
     toast('저장 공간이 모자라요. 사진을 몇 장 지워 주세요.');
@@ -3367,30 +3456,164 @@ function savePhotoList(key, list) {
 
 const photoId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+// 사진 카드 하나 더하기: 사진은 IndexedDB에 (안 되는 아주 오래된 브라우저만 예전처럼 목록 안에)
+async function addCard(key, name, photo) {
+  const id = photoId();
+  let entry = { id, name };
+  try {
+    await mediaWrite((st) => st.put(photo.blob, `img:${id}`));
+    mediaRemember(`img:${id}`, photo.blob);
+  } catch {
+    entry = { id, name, img: photo.dataUrl() };
+  }
+  if (!savePhotoList(key, [...store.get(key, []), entry])) return false;
+  navigator.storage?.persist?.().catch(() => {});
+  sendLog({ t: 'result', game: 'mycard', page: 'ssuk_card_create' });
+  return true;
+}
+
+function deleteCard(key, id) {
+  savePhotoList(key, store.get(key, []).filter((p) => p.id !== id));
+  mediaWrite((st) => { st.delete(`img:${id}`); st.delete(`voice:${id}`); }).catch(() => {});
+  mediaForget(`img:${id}`);
+  mediaForget(`voice:${id}`);
+}
+
+/* 보호자 목소리: 녹음해서 카드 소리로 씀 */
+let voiceAudio = null;
+function stopVoice() {
+  if (!voiceAudio) return;
+  voiceAudio.onended = voiceAudio.onerror = null;
+  voiceAudio.pause();
+  voiceAudio = null;
+}
+// 녹음한 목소리를 틀고, 틀 수 없으면 쑥쑥 목소리로 읽음
+function playVoice(url, fallbackText) {
+  stopSpeak();
+  const a = new Audio(url);
+  voiceAudio = a;
+  const fail = () => { if (voiceAudio === a) { voiceAudio = null; if (fallbackText) speak(fallbackText, true); } };
+  a.onended = () => { if (voiceAudio === a) voiceAudio = null; };
+  a.onerror = fail;
+  a.play().catch(fail);
+}
+// 내 카드를 누른 기록 (같은 카드는 10초에 한 번만)
+const cardPlayAt = new Map();
+function logCardPlay(id, voiced) {
+  if (Date.now() - (cardPlayAt.get(id) || 0) < 10000) return;
+  cardPlayAt.set(id, Date.now());
+  sendLog({ t: 'result', game: 'mycard', page: voiced ? 'ssuk_card_play-voice' : 'ssuk_card_play' });
+}
+
+let recording = null;
+const canRecord = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+async function startRecording() {
+  stopSpeak();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported?.(t));
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  const chunks = [];
+  mr.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+  const done = new Promise((resolve) => {
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      resolve(chunks.length ? new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }) : null);
+    };
+  });
+  mr.start();
+  return { mr, done, started: Date.now() };
+}
+
+// 카드 한 장의 목소리 버튼: 녹음 → 멈추기 → 저장 / 들어 보기 · 다시 녹음 · 지우기
+function voiceControls(p, redraw) {
+  const box = el('div', { class: 'voice-ctl' });
+  const draw = () => {
+    if (p.voice) {
+      box.replaceChildren(
+        el('button', { class: 'chip voice-on', onclick: () => playVoice(p.voice, p.name) }, '▶ 내 목소리'),
+        el('button', { class: 'chip', onclick: record }, '🎙️ 다시'),
+        el('button', { class: 'chip', onclick: removeVoice }, '목소리 지우기'));
+    } else {
+      box.replaceChildren(el('button', { class: 'chip voice-rec', onclick: record }, '🎙️ 내 목소리로 녹음'));
+    }
+  };
+  const removeVoice = () => {
+    mediaWrite((st) => st.delete(`voice:${p.id}`)).catch(() => {});
+    mediaForget(`voice:${p.id}`);
+    redraw();
+  };
+  async function record() {
+    if (recording) return;
+    if (!canRecord()) { toast('이 브라우저에서는 녹음을 할 수 없어요. 크롬 · 사파리 최신 버전에서 해 주세요.'); return; }
+    if (IN_APP) { toast('카카오톡 · 네이버 앱 안에서는 녹음이 안 될 수 있어요. 크롬 · 사파리로 열어 주세요.'); }
+    try {
+      recording = await startRecording();
+    } catch {
+      toast('마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용해 주세요.');
+      return;
+    }
+    const rec = recording;
+    const stop = () => { clearInterval(tick); clearTimeout(limit); if (rec.mr.state !== 'inactive') rec.mr.stop(); };
+    const left = el('span', {}, '');
+    const stopBtn = el('button', { class: 'chip voice-stop', onclick: stop }, '⏹ 다 말했어요 ', left);
+    const tick = setInterval(() => { left.textContent = `(${Math.max(0, Math.ceil((VOICE_MAX_MS - (Date.now() - rec.started)) / 1000))})`; }, 250);
+    const limit = setTimeout(stop, VOICE_MAX_MS);
+    box.replaceChildren(el('span', { class: 'voice-dot', 'aria-hidden': 'true' }), el('b', { class: 'voice-say' }, `“${p.name}” 하고 말해 주세요`), stopBtn);
+    stopBtn.focus();
+    const blob = await rec.done;
+    recording = null;
+    if (!blob || Date.now() - rec.started < 400) { toast('녹음이 너무 짧아요. 다시 해 주세요.'); draw(); return; }
+    try {
+      await mediaWrite((st) => st.put(blob, `voice:${p.id}`));
+    } catch {
+      toast('목소리를 저장하지 못했어요. 기기 저장 공간을 확인해 주세요.');
+      draw();
+      return;
+    }
+    mediaRemember(`voice:${p.id}`, blob);
+    navigator.storage?.persist?.().catch(() => {});
+    sendLog({ t: 'result', game: 'mycard', page: 'ssuk_voice_record' });
+    toast('목소리를 저장했어요 🎙️');
+    redraw();
+  }
+  draw();
+  return box;
+}
+
+// 이 기기에만 저장된다는 안내 + 백업 안내 (사파리는 7일 동안 안 열면 지울 수 있음)
+function cardStorageNote() {
+  return el('div', { class: 'card-store-note' },
+    el('b', {}, '🔒 사진과 목소리는 이 기기에만 저장돼요'),
+    el('span', {}, '서버로 보내지 않아요. 대신 휴대폰을 바꾸거나 브라우저 데이터를 지우면 함께 사라져요. 아이폰 사파리는 7일 동안 사이트를 열지 않으면 지울 수도 있어요(홈 화면에 추가해 두면 괜찮아요).'),
+    el('button', { class: 'pill-btn', onclick: () => { sendLog({ t: 'result', game: 'mycard', page: 'ssuk_backup_open' }); goBackup(); } }, '💾 기록 옮기기에서 파일로 보관하기'));
+}
+
 // 이름 · 문장과 사진을 받아 목록에 더하는 칸 (가족 사진 · 말하기 카드가 같이 씀)
-function photoAdder({ placeholder, button, onAdd }) {
+function photoAdder({ key, placeholder, button, redraw }) {
   const name = el('input', { class: 'fb-nick', maxlength: '16', placeholder });
   const status = el('p', { class: 'fb-status', role: 'status' });
   const add = el('button', { class: 'btn-main', onclick: async () => {
     if (!name.value.trim()) { status.textContent = '이름(말)을 먼저 적어 주세요.'; name.focus(); return; }
-    const img = await pickPhoto();
-    if (!img) return;
-    onAdd(name.value.trim(), img);
+    const photo = await pickPhoto();
+    if (!photo) return;
+    if (await addCard(key, name.value.trim(), photo)) {
+      toast('카드를 만들었어요. 아래에서 🎙️ 내 목소리로 녹음해 보세요.');
+      redraw();
+    }
   } }, button);
-  return el('section', { class: 'fb-form' }, name, status, add,
-    el('p', { class: 'fb-note' }, '🔒 사진은 이 기기 안에만 저장되고 어디로도 보내지 않아요. 브라우저 기록을 지우면 함께 지워져요.'));
+  return el('section', { class: 'fb-form' }, name, status, add, cardStorageNote());
 }
 
-function photoList(list, onDelete) {
+function photoList(key, list, redraw) {
   return el('div', { class: 'my-photos' }, list.length
     ? list.map((p) => el('div', { class: 'my-photo' },
       el('img', { src: p.img, alt: '' }),
       el('b', {}, p.name),
-      el('button', { class: 'chip', onclick: () => onDelete(p.id) }, '지우기')))
+      voiceControls(p, redraw),
+      el('button', { class: 'chip', onclick: () => { deleteCard(key, p.id); redraw(); } }, '카드 지우기')))
     : el('p', { class: 'muted my-photos-empty' }, '아직 사진이 없어요.'));
 }
 
-const familyList = () => store.get(FAMILY_KEY, []);
 
 function showFamilySetup(after = null) {
   const list = familyList();
@@ -3399,12 +3622,14 @@ function showFamilySetup(after = null) {
     el('p', { class: 'sub' }, '가족, 선생님, 친구 얼굴이나 아이 컵 · 가방 · 좋아하는 장난감 사진을 넣으면 "엄마는 어디 있어요?", "컵은 어디 있어요?" 놀이를 할 수 있어요. 2장 이상 넣어 주세요.'),
     el('p', { class: 'sub' }, '🏫 센터 · 어린이집에서는 교실 물건과 선생님 사진을 넣어 보세요. 아이가 매일 보는 진짜 사진이라 그림보다 쉽게 알아봐요.'),
     photoAdder({
+      key: FAMILY_KEY,
       placeholder: '이름 (예: 엄마, 김 선생님, 내 컵, 우리 교실)',
       button: '📷 사진 골라서 넣기',
-      onAdd: (name, img) => { if (savePhotoList(FAMILY_KEY, [...familyList(), { id: photoId(), name, img }])) redraw(); },
+      redraw,
     }),
     el('h2', { class: 'fb-title' }, `넣은 사진 (${list.length}장)`),
-    photoList(list, (id) => { savePhotoList(FAMILY_KEY, familyList().filter((p) => p.id !== id)); redraw(); }),
+    el('p', { class: 'sub' }, '🎙️ 엄마 · 아빠 목소리로 이름을 녹음해 두면, 말하기 카드에서 누를 때 그 목소리가 나와요. 넣은 사진은 말하기 카드와 오늘의 학습에도 나와요.'),
+    photoList(FAMILY_KEY, list, redraw),
     list.length >= 2 ? el('button', { class: 'btn-main', onclick: () => playGame(familyGame) }, '▶ 우리 사진 찾기 놀이 시작') : null);
 }
 
@@ -3437,7 +3662,7 @@ const familyGame = {
         label,
         el('button', { class: 'btn-main say-done', onclick: () => ctx.finish(true) }, '✅ 말했어요!'),
         el('div', { class: 'btn-row say-actions' },
-          el('button', { class: 'btn-main alt', onclick: () => { label.hidden = false; ctx.nudge(`${p.name}! 따라 말해 볼까요?`); } }, '🔊 같이 말해요')),
+          el('button', { class: 'btn-main alt', onclick: () => { label.hidden = false; if (p.voice) playVoice(p.voice, p.name); else ctx.nudge(`${p.name}! 따라 말해 볼까요?`); } }, '🔊 같이 말해요')),
         el('div', { class: 'imitate-tip' }, '👪 아이가 말하면 [말했어요]를 눌러 주세요. 손짓이나 비슷한 소리도 좋아요.'),
       );
       return rec;
@@ -3465,19 +3690,19 @@ const familyGame = {
   },
 };
 
-const talkCustomList = () => store.get(TALK_CUSTOM_KEY, []);
-
 function showTalkCardEditor() {
   const list = talkCustomList();
   toolScreen('우리 집 말하기 카드',
-    el('p', { class: 'sub' }, '아이가 좋아하는 간식, 장난감, 장소 사진으로 말하기 카드를 만들어요. 누르면 적은 말을 소리로 말해 줘요.'),
+    el('p', { class: 'sub' }, '아이가 좋아하는 간식, 장난감, 장소 사진으로 말하기 카드를 만들어요. 누르면 적은 말을 소리로 말해 줘요. 🎙️ 보호자 목소리로 녹음하면 그 목소리로 말해요.'),
     photoAdder({
+      key: TALK_CUSTOM_KEY,
       placeholder: '말 (예: 딸기 주세요, 곰 인형 줘요)',
       button: '📷 사진 골라서 카드 만들기',
-      onAdd: (name, img) => { if (savePhotoList(TALK_CUSTOM_KEY, [...talkCustomList(), { id: photoId(), name, img }])) showTalkCardEditor(); },
+      redraw: showTalkCardEditor,
     }),
     el('h2', { class: 'fb-title' }, `만든 카드 (${list.length}장)`),
-    photoList(list, (id) => { savePhotoList(TALK_CUSTOM_KEY, talkCustomList().filter((p) => p.id !== id)); showTalkCardEditor(); }),
+    photoList(TALK_CUSTOM_KEY, list, showTalkCardEditor),
+    familyList().length ? el('p', { class: 'sub' }, `‘우리 사진’에 넣은 사진 ${familyList().length}장도 말하기 카드에 함께 나와요.`) : null,
     el('button', { class: 'btn-main alt', onclick: () => showHome('talk') }, '🗣️ 말하기로 돌아가기'));
 }
 
@@ -5332,6 +5557,8 @@ function dailyPlan(date) {
     const pos = start + g;
     return rotationCycle(Math.floor(pos / DAILY_GAMES.length))[pos % DAILY_GAMES.length];
   });
+  // 보호자가 사진을 2장 넘게 넣었으면 마지막 놀이(2문제)는 '우리 사진 찾기'로 (내 사진 · 내 목소리가 매일 섞여 나옴)
+  if (familyGame.ready()) games[games.length - 1] = familyGame;
   return games.flatMap((game, g) => {
     const per = DAILY_COUNTS[g];
     const total = game.total ?? TOTAL;
@@ -6740,26 +6967,43 @@ function settingsTab() {
 // 방문 통계용 번호(vid) · 관리자 표시는 옮기지 않음
 const BACKUP_SKIP = ['vid', 'isAdminDevice'];
 const MOVE_URL = 'https://ssukssuknori.app/?move=';
-function backupData() {
+// 코드로 옮길 때는 사진 카드(사진 · 목소리 · 카드 목록)를 빼고 기록만 보냄: 사진과 목소리는 서버로 보내지 않음
+function backupData(forCode = false) {
   const data = {};
-  try { for (const k of Object.keys(localStorage)) if (!BACKUP_SKIP.includes(k)) data[k] = localStorage.getItem(k); } catch {}
+  try { for (const k of Object.keys(localStorage)) if (!BACKUP_SKIP.includes(k) && !(forCode && CARD_KEYS.includes(k))) data[k] = localStorage.getItem(k); } catch {}
   return data;
+}
+// 파일에 넣을 사진 · 목소리 ('img:번호' · 'voice:번호' → data URL)
+async function backupMedia() {
+  const out = {};
+  try { for (const [k, v] of await mediaAll()) if (v instanceof Blob) out[k] = await blobDataUrl(v); } catch {}
+  return out;
+}
+// 파일에서 불러온 사진 · 목소리로 바꿈 (media가 없으면 이 기기의 사진 카드를 그대로 둠)
+async function restoreMedia(media) {
+  const entries = await Promise.all(Object.entries(media)
+    .filter(([k, v]) => /^(img|voice):[\w-]+$/.test(k) && typeof v === 'string' && v.startsWith('data:'))
+    .map(async ([k, v]) => [k, await dataUrlBlob(v)]));
+  await mediaWrite((st) => { st.clear(); for (const [k, b] of entries) st.put(b, k); });
 }
 // 기록을 옮겨 두었으면 '기록을 안전하게 보관하세요' 안내를 다시 띄우지 않음
 const markBackedUp = () => store.set('backupDone', dateKey(new Date()));
 
 // 이 기기의 기록을 받은 내용으로 바꿀지 묻고 바꿈 (파일 · 코드 둘 다)
-function askReplace(status, data, from) {
+// media: 파일에 든 사진 · 목소리 (코드로 받을 때는 null → 이 기기의 사진 카드는 그대로 둠)
+function askReplace(status, data, from, media = null) {
   const days = Object.keys(data).filter((k) => k.startsWith('daily:')).length;
   const plays = (() => { try { return JSON.parse(data[SESSIONS_KEY] || '[]').length; } catch { return 0; } })();
   status.replaceChildren(
     el('b', {}, `이 기기의 기록을 ${from} 기록으로 바꿀까요?`), el('br'),
     `받은 기록: 오늘의 학습 ${days}일 · 놀이 ${plays}번. 지금 이 기기에 있는 기록은 사라져요.`, el('br'),
     el('span', { class: 'backup-ask' },
-      el('button', { class: 'pill-btn', onclick: () => {
+      el('button', { class: 'pill-btn', onclick: async () => {
+        const keep = media ? [...BACKUP_SKIP] : [...BACKUP_SKIP, ...CARD_KEYS];
         try {
-          for (const k of Object.keys(localStorage)) if (!BACKUP_SKIP.includes(k)) localStorage.removeItem(k);
-          for (const [k, v] of Object.entries(data)) if (!BACKUP_SKIP.includes(k) && typeof v === 'string') localStorage.setItem(k, v);
+          if (media) await restoreMedia(media);
+          for (const k of Object.keys(localStorage)) if (!keep.includes(k)) localStorage.removeItem(k);
+          for (const [k, v] of Object.entries(data)) if (!keep.includes(k) && typeof v === 'string') localStorage.setItem(k, v);
           store.set('backupDone', dateKey(new Date()));
         } catch {
           status.textContent = '불러오지 못했어요. 기기 저장 공간이 부족한지 확인해 주세요.';
@@ -6821,19 +7065,21 @@ function backupPanel() {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    let data;
+    let data, media;
     try {
       const json = JSON.parse(await file.text());
       if (json.app !== 'ssukssuknori' || typeof json.data !== 'object') throw new Error('kind');
       data = json.data;
+      media = json.media && typeof json.media === 'object' ? json.media : {};
     } catch {
       status.textContent = '쑥쑥 생각놀이에서 저장한 기록 파일이 아니에요. 파일을 다시 골라 주세요.';
       return;
     }
-    askReplace(status, data, '파일의');
+    askReplace(status, data, '파일의', media);
   });
-  const save = () => {
-    const blob = new Blob([JSON.stringify({ app: 'ssukssuknori', version: 1, savedAt: new Date().toISOString(), data: backupData() })], { type: 'application/json' });
+  const save = async () => {
+    // version 2: 사진 · 목소리(media)도 함께 저장
+    const blob = new Blob([JSON.stringify({ app: 'ssukssuknori', version: 2, savedAt: new Date().toISOString(), data: backupData(), media: await backupMedia() })], { type: 'application/json' });
     const a = el('a', { href: URL.createObjectURL(blob), download: `쑥쑥생각놀이-기록-${dateKey(new Date())}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -6849,7 +7095,7 @@ function backupPanel() {
     making = true;
     made.replaceChildren(el('p', { class: 'setting-desc' }, '코드를 만들고 있어요…'));
     try {
-      const { code } = await transferApi({ action: 'make', data: JSON.stringify(backupData()) });
+      const { code } = await transferApi({ action: 'make', data: JSON.stringify(backupData(true)) });
       markBackedUp();
       const box = el('div', { class: 'move-code-box' },
         el('div', { class: 'move-code', 'aria-label': `옮기기 코드 ${code.split('').join(' ')}` }, `${code.slice(0, 3)} ${code.slice(3)}`),
@@ -6887,7 +7133,7 @@ function backupPanel() {
 
   return el('section', { class: 'panel backup-panel', id: 'backup' },
     el('h2', { class: 'panel-title' }, '💾 기록 옮기기'),
-    el('p', { class: 'setting-desc' }, '회원가입 없이 기록 · 칭찬 스티커 · 우리 마을 · 우리 집 사진 카드 · 설정을 새 휴대폰이나 선생님 태블릿으로 옮겨요. 휴대폰을 바꾸거나 브라우저 데이터를 지우기 전에 해 두세요.'),
+    el('p', { class: 'setting-desc' }, '회원가입 없이 기록 · 칭찬 스티커 · 우리 마을 · 설정을 새 휴대폰이나 선생님 태블릿으로 옮겨요. 휴대폰을 바꾸거나 브라우저 데이터를 지우기 전에 해 두세요.'),
     el('div', { class: 'setting-name' }, '📲 코드 · QR로 옮기기'),
     el('p', { class: 'setting-desc move-step' }, '① 지금 기록이 있는 기기에서'),
     el('button', { class: 'more-games', onclick: makeCode }, el('span', {}, '🔢 옮기기 코드 만들기'), el('span', {}, '›')),
@@ -6896,9 +7142,9 @@ function backupPanel() {
     el('div', { class: 'move-take' },
       codeInput,
       el('button', { class: 'pill-btn', onclick: takeCode }, '📥 불러오기')),
-    el('p', { class: 'setting-desc move-note' }, '코드를 만들 때만 기록을 사이트에 24시간 맡겨요. 이름 · 연락처는 받지 않고, 받아 가면 바로 지워요.'),
+    el('p', { class: 'setting-desc move-note' }, '코드를 만들 때만 기록을 사이트에 24시간 맡겨요. 이름 · 연락처는 받지 않고, 받아 가면 바로 지워요. 📸 내 사진 카드와 🎙️ 녹음한 목소리는 서버로 보내지 않아서 코드로는 옮겨지지 않아요. 아래 파일로 옮겨 주세요.'),
     el('hr', { class: 'setting-sep' }),
-    el('div', { class: 'setting-name' }, '📁 파일로 옮기기 (인터넷 없이)'),
+    el('div', { class: 'setting-name' }, '📁 파일로 옮기기 (인터넷 없이 · 사진과 목소리까지)'),
     el('button', { class: 'more-games', onclick: save }, el('span', {}, '📤 기록 파일로 저장'), el('span', {}, '›')),
     el('button', { class: 'more-games', onclick: () => input.click() }, el('span', {}, '📥 파일에서 불러오기'), el('span', {}, '›')),
     el('p', { class: 'setting-desc move-note' }, '파일은 이 기기에만 저장되고 사이트로 보내지 않아요.'),
@@ -7135,8 +7381,8 @@ function talkTab() {
     }, el('span', { class: 'seg-name' }, name))));
   if (mode === 'build') return [...tabHeader('말하기', '낱말 카드를 이어 문장으로 말해요'), talkInstallNote(), modeSeg, ...sentenceBuilder().filter(Boolean), helperCard()];
   const said = el('div', { class: 'talk-said', 'aria-live': 'polite' }, el('span', { class: 'talk-said-hint' }, '그림을 누르면 말해 줘요'));
-  const say = (icon, text, node) => {
-    speak(text, true);
+  const say = (icon, text, node, voice = null) => {
+    if (voice) playVoice(voice, text); else speak(text, true);
     said.replaceChildren(el('span', { class: 'talk-said-icon' }, icon), el('b', {}, text));
     node.classList.remove('pop');
     void node.offsetWidth;
@@ -7160,9 +7406,12 @@ function talkTab() {
     el('section', { class: 'talk-group' },
       el('h2', {}, '⭐ 우리 집 카드'),
       el('div', { class: 'talk-grid' },
-        talkCustomList().map((c) => {
-          const node = el('button', { class: 'talk-card photo', style: '--c:#fff3c4', onclick: () => say(el('img', { class: 'talk-said-img', src: c.img, alt: '' }), c.name, node) },
-            el('img', { class: 'talk-photo', src: c.img, alt: '' }), el('span', { class: 'talk-text' }, c.name));
+        [...talkCustomList(), ...familyList()].map((c) => {
+          const node = el('button', {
+            class: `talk-card photo${c.voice ? ' voiced' : ''}`, style: '--c:#fff3c4',
+            onclick: () => { logCardPlay(c.id, !!c.voice); say(el('img', { class: 'talk-said-img', src: c.img, alt: '' }), c.name, node, c.voice); },
+          },
+            el('img', { class: 'talk-photo', src: c.img, alt: '' }), el('span', { class: 'talk-text' }, c.voice ? `🎙️ ${c.name}` : c.name));
           return node;
         }),
         el('button', { class: 'talk-card add', style: '--c:#fffaf0', onclick: showTalkCardEditor }, el('span', { class: 'talk-icon' }, '➕'), el('span', { class: 'talk-text' }, '사진으로 카드 만들기')))),
@@ -9739,7 +9988,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 156;
+const APP_VERSION = 157;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
@@ -9794,6 +10043,7 @@ async function checkForUpdate() {
 }
 
 countVisitDay();
+loadMedia();
 // 새로 열면 늘 '오늘' 탭으로 (예전에 마지막으로 본 탭이 설정이면 처음 화면이 설정으로 보였음)
 // 같은 창 안에서 새 버전으로 다시 불러올 때만 보던 탭을 그대로 둠
 {

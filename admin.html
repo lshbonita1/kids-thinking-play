@@ -144,6 +144,7 @@
         <a href="#sec-flow">🚶 이용 흐름</a>
         <a href="#sec-sheets">🖨️ 학습지</a>
         <a href="#sec-seed">🌱 씨앗</a>
+        <a href="#sec-mycard">📸 내 카드</a>
         <a href="#sec-games">🧩 놀이</a>
         <a href="#sec-recent">📜 로그</a>
       </nav>
@@ -232,6 +233,12 @@
         <h2>🌱 씨앗 키우기 (최근 2주)</h2>
         <table><tbody id="seed-stats"></tbody></table>
         <p class="muted">완료 = 정원 완성(화분이 참 · 4분 지남). 다시 온 기기 = 서로 다른 날 2번 넘게 시작한 기기.</p>
+      </section>
+
+      <section class="card" id="sec-mycard">
+        <h2>📸 우리 아이 카드 (최근 2주)</h2>
+        <table><thead><tr><th>할 일</th><th class="num" style="font-size:14px">횟수</th><th class="delta">기기</th></tr></thead><tbody id="mycard-stats"></tbody></table>
+        <p class="muted">내 카드 누르기는 같은 카드를 10초 안에 다시 누르면 한 번으로 셉니다. 사진 · 목소리는 서버로 오지 않고 횟수만 남아요.</p>
       </section>
 
       <section class="card" id="sec-games">
@@ -400,9 +407,16 @@
       ].map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join('');
     }
 
+    function renderMycard(list) {
+      if (!list) return;
+      const names = { ssuk_card_create: '📷 내 카드 만들기', ssuk_voice_record: '🎙️ 보호자 목소리 녹음', ssuk_card_play: '👆 내 카드 누르기', ssuk_backup_open: '💾 백업 안내 열기' };
+      $('mycard-stats').innerHTML = list.map((r) => `<tr><td>${names[r.name] || esc(r.name)}${r.name === 'ssuk_card_play' && r.count ? ` <span class="muted">(목소리 ${fmt(r.voiced)}번)</span>` : ''}</td><td class="num">${fmt(r.count)}번</td><td class="delta">${fmt(r.visitors)}대</td></tr>`).join('');
+    }
+
     function render(s) {
       renderRegions(s);
       renderSeed(s.seed);
+      renderMycard(s.mycard);
       renderSheets(s.sheets);
       renderFlow(s.funnel, s.quitGames || []);
       renderQr(s.qr);

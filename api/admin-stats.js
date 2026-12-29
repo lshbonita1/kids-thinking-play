@@ -110,6 +110,13 @@ export default async function handler(req, res) {
       returning: [...seedDays.values()].filter((d) => d.size >= 2).length,
     };
 
+    // 📸 우리 아이 카드 (최근 2주): 내 카드 만들기 · 보호자 목소리 녹음 · 내 카드 누르기 · 백업 안내 열기 (result game='mycard', page=이벤트 이름)
+    const cardEv = results.filter((r) => r.game === 'mycard');
+    const mycard = ['ssuk_card_create', 'ssuk_voice_record', 'ssuk_card_play', 'ssuk_backup_open'].map((name) => {
+      const v = cardEv.filter((r) => String(r.page || '').startsWith(name));
+      return { name, count: v.length, visitors: distinct(v, 'visitor_id'), voiced: v.filter((r) => String(r.page).endsWith('-voice')).length };
+    });
+
     // QR 코드 · 채널 링크로 들어온 방문 (page가 'qr-이름' 또는 'utm-출처-캠페인')
     const qrVisits = visits.filter((r) => /^(qr|utm)-/.test(String(r.page || '')));
     const qr = {
@@ -173,6 +180,7 @@ export default async function handler(req, res) {
       funnel,
       quitGames,
       seed,
+      mycard,
       sheets,
       adminToday: rows.filter((r) => r.is_admin && r.day === today).length,
       keepDays: KEEP_DAYS,

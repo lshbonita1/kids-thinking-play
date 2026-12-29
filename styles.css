@@ -2933,3 +2933,15 @@ body.tts-on .speak-btn { background: #4aa3df; color: #fff; box-shadow: 0 0 0 4px
 .seed-talk-card:active { transform: scale(.96); }
 .seed-planted { flex-wrap: wrap; justify-content: center; }
 .vseedtree { width: 40px; height: 40px; margin: -24px 0 0 -20px; }
+
+/* 우리 아이 카드: 보호자 목소리 녹음 · 이 기기에만 저장 안내 */
+.my-photos:has(.voice-ctl) { grid-template-columns: repeat(2, 1fr); }
+.voice-ctl { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; min-height: 40px; }
+.voice-ctl .chip { min-height: 40px; }
+.my-photo .voice-rec { background: #fff3c4; border-color: #f0c94a; }
+.my-photo .voice-on { background: #e3f3e6; border-color: #8cc99a; }
+.my-photo .voice-stop { background: #fde2e2; border-color: #e99; font-size: 15px; padding: 8px 14px; }
+.voice-say { font-size: 14px; width: 100%; text-align: center; }
+.voice-dot { width: 12px; height: 12px; border-radius: 50%; background: #e04848; }
+.card-store-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border-radius: 14px; background: #eef8ff; border: 2px solid #a9d3f2; word-break: keep-all; }
+.card-store-note span { font-size: 14px; color: var(--muted); line-height: 1.5; }
