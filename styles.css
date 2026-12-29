@@ -2945,3 +2945,4 @@ body.tts-on .speak-btn { background: #4aa3df; color: #fff; box-shadow: 0 0 0 4px
 .voice-dot { width: 12px; height: 12px; border-radius: 50%; background: #e04848; }
 .card-store-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border-radius: 14px; background: #eef8ff; border: 2px solid #a9d3f2; word-break: keep-all; }
 .card-store-note span { font-size: 14px; color: var(--muted); line-height: 1.5; }
+.build-chip-img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; vertical-align: middle; }

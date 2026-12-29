@@ -3628,7 +3628,7 @@ function showFamilySetup(after = null) {
       redraw,
     }),
     el('h2', { class: 'fb-title' }, `넣은 사진 (${list.length}장)`),
-    el('p', { class: 'sub' }, '🎙️ 엄마 · 아빠 목소리로 이름을 녹음해 두면, 말하기 카드에서 누를 때 그 목소리가 나와요. 넣은 사진은 말하기 카드와 오늘의 학습에도 나와요.'),
+    el('p', { class: 'sub' }, '🎙️ 엄마 · 아빠 목소리로 이름을 녹음해 두면, 말하기 카드에서 누를 때 그 목소리가 나와요. 넣은 사진은 말하기 카드(한 장씩 · 문장 만들기)에 나오고, 2장 이상이면 오늘의 학습 마지막 놀이도 ‘우리 사진 찾기’가 돼요.'),
     photoList(FAMILY_KEY, list, redraw),
     list.length >= 2 ? el('button', { class: 'btn-main', onclick: () => playGame(familyGame) }, '▶ 우리 사진 찾기 놀이 시작') : null);
 }
@@ -3640,7 +3640,8 @@ const familyGame = {
   skill: '이름 알기 · 사진 일반화',
   icon: '👨‍👩‍👧',
   color: '#fde7ef',
-  // 보호자가 사진을 넣어야 하는 놀이라 오늘의 학습에는 넣지 않음
+  // 보호자가 사진을 넣어야 하는 놀이라 돌아가며 나오는 오늘의 학습 목록(DAILY_GAMES)에서는 빼 두고,
+  // 사진이 2장 이상이면 dailyPlan()이 매일 마지막 놀이(2문제)를 이 놀이로 바꿔 넣음
   optional: true,
   ready: () => familyList().length >= 2,
 
@@ -3702,7 +3703,7 @@ function showTalkCardEditor() {
     }),
     el('h2', { class: 'fb-title' }, `만든 카드 (${list.length}장)`),
     photoList(TALK_CUSTOM_KEY, list, showTalkCardEditor),
-    familyList().length ? el('p', { class: 'sub' }, `‘우리 사진’에 넣은 사진 ${familyList().length}장도 말하기 카드에 함께 나와요.`) : null,
+    familyList().length ? el('p', { class: 'sub' }, `‘우리 사진’에 넣은 사진 ${familyList().length}장도 말하기 카드(한 장씩 · 문장 만들기)에 함께 나와요. 오늘의 학습에는 ‘우리 사진’에 넣은 사진만 나와요.`) : null,
     el('button', { class: 'btn-main alt', onclick: () => showHome('talk') }, '🗣️ 말하기로 돌아가기'));
 }
 
@@ -7330,15 +7331,16 @@ function sentenceBuilder() {
   };
   const draw = () => {
     strip.replaceChildren(...(picked.length
-      ? picked.map((w) => el('span', { class: 'build-chip' }, el('span', { class: 'build-chip-icon' }, w.icon), el('b', {}, w.text)))
+      ? picked.map((w) => el('span', { class: 'build-chip' }, el('span', { class: 'build-chip-icon' }, w.img ? el('img', { class: 'build-chip-img', src: w.img, alt: '' }) : w.icon), el('b', {}, w.text)))
       : [el('span', { class: 'talk-said-hint' }, '카드를 차례로 눌러 문장을 만들어요')]));
     playBtn.disabled = !picked.length;
   };
   const playBtn = el('button', { class: 'btn-main build-play', onclick: () => { if (picked.length) speak(sentence(), true); } }, '▶ 말하기');
-  const add = (icon, text, act, node) => {
+  const add = (icon, text, act, node, mine = null) => {
     if (picked.length >= BUILD_MAX) picked.shift();
-    picked.push({ icon, text, act });
-    speak(text, true);
+    picked.push({ icon, text, act, img: mine?.img });
+    if (mine) logCardPlay(mine.id, !!mine.voice);
+    if (mine?.voice) playVoice(mine.voice, text); else speak(text, true);
     node.classList.remove('pop');
     void node.offsetWidth;
     node.classList.add('pop');
@@ -7347,6 +7349,13 @@ function sentenceBuilder() {
   const card = ([icon, text], color, act) => {
     const node = el('button', { class: 'talk-card', style: `--c:${color}`, onclick: () => add(icon, text, act, node) },
       el('span', { class: 'talk-icon' }, icon), el('span', { class: 'talk-text' }, text));
+    return node;
+  };
+  // 보호자가 만든 사진 카드 (우리 사진 · 우리 집 말하기 카드): 문장 만들기에서도 맨 앞에
+  const mine = [...talkCustomList(), ...familyList()];
+  const mineCard = (c) => {
+    const node = el('button', { class: `talk-card photo${c.voice ? ' voiced' : ''}`, style: '--c:#fff3c4', onclick: () => add('', c.name, false, node, c) },
+      el('img', { class: 'talk-photo', src: c.img, alt: '' }), el('span', { class: 'talk-text' }, c.voice ? `🎙️ ${c.name}` : c.name));
     return node;
   };
   draw();
@@ -7358,6 +7367,10 @@ function sentenceBuilder() {
         el('button', { class: 'btn-main alt', onclick: () => { picked.length = 0; draw(); } }, '🗑️ 처음부터'),
         playBtn)),
     settings.tips ? el('p', { class: 'talk-tip' }, '👪 처음엔 [과자]+[주세요]처럼 두 장부터 해요. 아이가 한 장만 눌러도 "과자 주세요" 하고 이어서 말해 주세요.') : null,
+    el('section', { class: 'talk-group' },
+      el('h2', {}, '⭐ 우리 집 카드'),
+      el('div', { class: 'talk-grid' }, mine.map(mineCard),
+        el('button', { class: 'talk-card add', style: '--c:#fffaf0', onclick: showTalkCardEditor }, el('span', { class: 'talk-icon' }, '➕'), el('span', { class: 'talk-text' }, '사진으로 카드 만들기')))),
     ...BUILD_GROUPS.map((g) => el('section', { class: 'talk-group' },
       el('h2', {}, g.name),
       el('div', { class: 'talk-grid' }, g.cards.map((c) => card(c, g.color, g.id === 'act'))))),
@@ -9988,7 +10001,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 157;
+const APP_VERSION = 158;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
