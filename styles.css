@@ -2967,3 +2967,22 @@ body.tts-on .speak-btn { background: #4aa3df; color: #fff; box-shadow: 0 0 0 4px
 .choice-seg { margin-bottom: 0; }
 .choice-seg .seg { padding: 12px 2px; }
 .voice-seg:has(> .seg:nth-child(4)) .seg-name { font-size: min(16px, 4vw); white-space: nowrap; }
+
+/* ---------- 첫 화면: 누구를 위한 곳 ---------- */
+.home-hero { margin: 2px 0 12px; text-align: center; }
+.home-hero h2 { margin: 0 0 4px; font-family: 'Jua', sans-serif; font-weight: 400; font-size: min(22px, 5.6vw); line-height: 1.35; color: #3f6b48; word-break: keep-all; }
+.home-hero p { margin: 0; font-size: 15px; color: var(--muted); }
+.care-note { margin: 8px 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-align: center; word-break: keep-all; }
+
+/* ---------- 문제마다 부모 한 문장 ---------- */
+.coach-line { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 4px; padding: 8px 10px; border-radius: 14px; background: #f4effc; color: #5b4a86; font-size: 14px; line-height: 1.45; }
+.coach-line[hidden] { display: none; }
+.coach-line p { flex: 1; margin: 0; word-break: keep-all; }
+.coach-who { flex: none; font-weight: 700; white-space: nowrap; }
+.coach-off { flex: none; padding: 4px 8px; border-radius: 999px; background: #e8e0f7; color: #5b4a86; font-size: 12px; }
+
+/* ---------- 기록: 해석 3줄 · 보관 ---------- */
+.insight-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; line-height: 1.5; word-break: keep-all; }
+.insight-go { margin-top: 10px; }
+.keep-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 12px; padding: 8px 12px; border-radius: 14px; background: #fff6e5; font-size: 14px; color: #8a5a1e; }
+.tomorrow-line { margin: 6px 0 0; font-size: 14px; color: var(--muted); text-align: center; }

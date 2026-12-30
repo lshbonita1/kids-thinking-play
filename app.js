@@ -126,6 +126,7 @@ const settings = {
   pitch: store.get('pitch', 1.1), // 목소리 높이: 높을수록 밝고 어린 느낌 (기본: 보통)
   engine: store.get('engine', 'pulip'), // 목소리: pulip 쑥쑥 목소리(어느 기기나 같음) · device 이 기기 목소리
   rate: store.get('rate', 0.85), // 빠르기 (기본: 조금 느리게 — 천천히 말하면 더 부드럽게 들림)
+  coach: store.get('coach', true), // 문제마다 부모 한 문장 (지금 할 말 + 기다릴 시간)
   tips: store.get('tips', true), // 놀이를 시작할 때 보호자 도움말 보이기
   missSound: store.get('missSound', false), // 틀렸을 때 효과음 (소리에 예민한 아이가 많아 기본은 끔)
   autoHint: store.get('autoHint', true), // 한동안 누르지 않으면 정답을 반짝여 도와주기
@@ -4204,6 +4205,45 @@ const GAME_TIPS = {
   safety: '위험한 물건은 생활 속에서도 "위험해" 같은 짧고 같은 말로 알려 주세요.',
 };
 // 결과 화면 맨 아래 '집에서 1분 미션' 한 줄 (모든 놀이에 문장이 있음 — audit에서 확인)
+ /* 문제마다 부모 한 문장: 놀이 종류별 고정 틀 + 그 문제의 낱말 (기다리는 시간은 숫자로) */
+const COACH_REPEAT = ['say', 'fill', 'imitate', 'sound'];
+const HANGUL_WORD = /^[가-힣]{1,6}( [가-힣]{1,4})?$/;
+function coachWord(game, rec) {
+  if (!rec) return null;
+  if (game.id === 'family') return familyList().find((p) => p.id === rec.answer)?.name ?? null;
+  const a = rec.answer;
+  const cands = [rec.word, a, a?.name, a?.text, Array.isArray(a) ? a.find((x) => typeof x === 'string' && HANGUL_WORD.test(x)) : null];
+  return cands.find((x) => typeof x === 'string' && HANGUL_WORD.test(x)) ?? null;
+}
+function coachText(game, rec) {
+  const cat = CATEGORIES.find((c) => c.games.includes(game))?.id;
+  const w = coachWord(game, rec);
+  if (COACH_REPEAT.includes(game.id)) {
+    return w ? `"${w}" 하고 한 번 말한 뒤, 아이가 따라 할 때까지 3~5초 기다려 주세요.`
+      : '보호자가 먼저 한 번 보여 주고, 아이가 따라 할 때까지 3~5초 기다려 주세요.';
+  }
+  if (cat === 'talk') {
+    return w ? `정답을 바로 말하지 말고 3초 기다려 주세요. 아이가 고르면 "${w} 맞아!"처럼 한 단어 붙여 다시 말해 주세요.`
+      : '정답을 바로 말하지 말고 3초 기다려 주세요. 아이가 고르면 그 이름에 한 단어 붙여 다시 말해 주세요.';
+  }
+  if (cat === 'life') {
+    return w ? `그림 속 표정 · 행동을 몸으로 따라 해 보여 주고 3초 기다려 주세요. 아이가 고르면 "${w}" 하고 대신 말해 주세요.`
+      : '그림 속 표정 · 행동을 몸으로 따라 해 보여 주고 3초 기다려 주세요. 아이가 고르면 그 말을 대신 말해 주세요.';
+  }
+  if (cat === 'hand' || cat === 'fun') {
+    return '보호자가 손가락으로 먼저 한 번 보여 주고, 아이 차례에는 3초 기다려 주세요. 해내면 "톡! 잘 눌렀어"처럼 한 일을 말해 주세요.';
+  }
+  return w ? `"${w}"${objectParticle(w)} 바로 알려 주지 말고, 보기 두 개를 가리키며 "이거? 저거?" 물은 뒤 3초 기다려 주세요.`
+    : '정답을 바로 알려 주지 말고, 보기 두 개를 가리키며 "이거? 저거?" 물은 뒤 3초 기다려 주세요.';
+}
+// 놀이 화면 아래(아이가 누르는 곳과 떨어진 자리)에 붙는 한 줄. '끄기'는 기기에 기억
+function coachBar() {
+  const text = el('p', {});
+  const bar = el('div', { class: 'coach-line', hidden: true }, el('span', { class: 'coach-who' }, '👪 부모님'), text,
+    el('button', { class: 'coach-off', onclick: () => { settings.coach = false; store.set('coach', false); bar.hidden = true; toast('부모 한 문장을 껐어요. 설정에서 다시 켤 수 있어요.'); } }, '끄기'));
+  return { node: bar, show(t) { bar.hidden = !settings.coach || !t; text.textContent = t ?? ''; } };
+}
+
 const WAIT_TIP = '정답을 바로 말하지 말고, 3~5초만 천천히 기다려 주세요.';
 // 보기 개수 고르기 (오늘의 학습 시작 화면 · 설정에서 같이 씀)
 const CHOICE_OPTIONS = [{ v: 0, name: '난이도대로' }, { v: 2, name: '2개' }, { v: 3, name: '3개' }, { v: 4, name: '4개' }];
@@ -5615,6 +5655,14 @@ function dailyWeekDays() {
   return range(0, 6).filter((n) => store.get(dailyKey(dateKey(daysAgo(n))), null)).length;
 }
 
+// 내일 오늘의 학습에 나올 놀이 (날짜로 정해져 있어 미리 알 수 있음)
+function tomorrowLine() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const games = [...new Set(dailyPlan(dateKey(d)).map((r) => r.game))];
+  return el('p', { class: 'tomorrow-line' }, `🌙 내일은 ${games[0].icon} ${games[0].title} 놀이부터 ${games.length}가지가 와요`);
+}
+
 function dailyCard() {
   const today = new Date();
   const date = dateKey(today);
@@ -5632,6 +5680,7 @@ function dailyCard() {
         games.map((g) => el('span', { class: 'daily-icon', style: `--c:${g.color}`, title: g.title, 'aria-label': g.title }, g.icon))),
       el('span', { class: 'daily-info' }, info, week > 1 ? el('small', {}, `🌱 이번 주 ${week}일 함께했어요`) : null)),
     done ? null : rewardLine(),
+    done ? tomorrowLine() : null,
     el('button', { class: 'daily-go', onclick: playDaily }, done ? '다시 하기' : '▶ 시작하기'),
   );
 }
@@ -6350,12 +6399,14 @@ function todayTab() {
     el('header', { class: 'home-top' },
       logoTitle(),
       el('div', { class: 'head-actions' }, installTopButton(), shareTopButton())),
-    el('p', { class: 'trust-strip' },
-      el('span', {}, '✅ 무료'), el('span', {}, '🙅 회원가입 · 광고 없음'), el('span', {}, '📱 기록은 이 기기에만 저장')),
+    // 3초 안에 '우리 아이 이야기'인지 알 수 있게: 누구를 위한 곳 + 가입 · 광고 없이 하루 10분
+    el('section', { class: 'home-hero' },
+      el('h2', {}, '말이 늦은 아이, 천천히 배우는 아이를 위한 그림 놀이'),
+      el('p', {}, '가입 없이 · 광고 없이 · 하루 10분')),
     inAppBanner(),
     // 처음 온 사람: '첫 놀이 해 보기' 하나만 크게. 스티커 · 마을 · 오늘의 학습은 첫 놀이를 마친 뒤에
     ...(isNewcomer()
-      ? [firstVisitCard(), levelTestLink(), voiceNotice()]
+      ? [firstVisitCard(), careNote(), levelTestLink(), voiceNotice()]
       : [levelPicker('compact'), levelTestLink(), voiceNotice(), dailyCard(), bonusCard(), recSection('home'), stickerCard(true), villageCard(), favSection()]),
     // 처음 온 사람은 예시 놀이, 다시 온 사람은 위의 추천 놀이가 그 자리를 대신함
     isNewcomer() ? gamePicks(4) : null,
@@ -6373,12 +6424,17 @@ function todayTab() {
         el('a', { href: 'teacher.html' }, '선생님 안내'), ' · ',
         el('a', { href: 'privacy.html' }, '개인정보처리방침'), ' · ',
         el('a', { href: 'terms.html' }, '이용약관'), ' · ', el('span', {}, 'ssukssuknori.app')),
+      careNote(),
       // 사업자 정보 (전자상거래법 · 정보통신망법 표시)
       el('p', { class: 'home-foot-biz' },
         '상호 쑥쑥 생각놀이 · 대표 이상희 · 사업자등록번호 547-48-01437', el('br'),
         '경기도 군포시 · 010-9123-4687 · lshbonita1@gmail.com')),
   ];
 }
+
+// 치료 대체로 오해하지 않게 (첫 화면 · 화면 아래 · 기록 탭에 늘 둠)
+const CARE_TEXT = '이 서비스는 치료를 대신하지 않아요. 걱정이 크면 전문가와 상담해 주세요.';
+const careNote = () => el('p', { class: 'care-note' }, CARE_TEXT);
 
 /* ---------- 처음 온 사람 ---------- */
 // 놀이를 한 번도 끝까지 하지 않았고, 서로 다른 날 세 번 넘게 오지 않은 기기
@@ -6400,7 +6456,7 @@ function firstVisitCard() {
         el('h2', {}, '처음 오셨나요?'),
         el('p', {}, '그림을 보고 고르는 놀이예요. 문제를 소리로 읽어 줘서 글을 몰라도 할 수 있어요.'))),
     el('button', { class: 'btn-main first-go', onclick: () => playGame(game, { total: FIRST_PLAY.total, level: FIRST_PLAY.level, via: 'first' }) },
-      el('b', {}, '▶ 첫 놀이 해 보기'),
+      el('b', {}, '▶ 오늘 놀이 시작하기'),
       el('small', {}, `${game.icon} ${game.title} · ${LEVELS[FIRST_PLAY.level].name} · ${FIRST_PLAY.total}문제`)),
     el('p', { class: 'first-note' }, '첫 놀이를 마치면 오늘의 학습 · 칭찬 스티커 · 우리 마을이 열려요.'));
 }
@@ -6754,6 +6810,58 @@ function recordAlerts(perGame) {
   );
 }
 
+/* 기록 해석 3줄: ① 이번 주 변화 ② 잘하는 · 어려워하는 영역 ③ 다음 연습 — 모두 이 기기 기록에서 계산
+   (진단 · 발달 수준을 말하지 않고 '놀이' 기준으로만) */
+const INSIGHT_MIN = 10; // 한 주에 이만큼은 풀어야 비교
+function recordInsights() {
+  const week = statsSince(7);
+  const two = statsSince(14);
+  const sum = (pg) => Object.values(pg).reduce((t, c) => ({ first: t.first + c.first, n: t.n + totalOf(c) }), { first: 0, n: 0 });
+  const cur = sum(week.perGame);
+  const both = sum(two.perGame);
+  const prev = { first: both.first - cur.first, n: both.n - cur.n };
+  const allDays = Object.keys(store.get(STATS_KEY, {})).sort();
+  const since = allDays.length ? Math.round((Date.now() - new Date(`${allDays[0]}T00:00:00`).getTime()) / 86400000) : 0;
+  const box = (lines, extra = null) => el('section', { class: 'panel insight' },
+    el('h2', { class: 'panel-title' }, '🔎 이번 주 우리 아이'),
+    el('ol', { class: 'insight-list' }, lines.map((t) => el('li', {}, t))), extra);
+  if (cur.n < INSIGHT_MIN || since < 6) {
+    return box([`일주일만 해 보면 변화가 보여요. 지금까지 ${allDays.length}일 · 문제 ${sum(statsSince(STATS_KEEP_DAYS).perGame).n}개를 했어요.`]);
+  }
+  const lines = [];
+  // ① 변화
+  const c = pct(cur.first, cur.n);
+  if (prev.n >= INSIGHT_MIN) {
+    const p = pct(prev.first, prev.n);
+    lines.push(c - p >= 5 ? `이번 주 ${week.activeDays.size}일 · ${cur.n}문제를 했고, 처음에 맞힌 문제가 ${p}% → ${c}%로 늘었어요.`
+      : p - c >= 5 ? `이번 주 ${week.activeDays.size}일 · ${cur.n}문제를 했어요. 처음에 맞힌 문제가 ${p}% → ${c}%로 줄었어요. 새 놀이가 많았거나 단계가 올라갔을 수 있어요.`
+        : `이번 주 ${week.activeDays.size}일 · ${cur.n}문제를 했고, 처음에 맞힌 문제는 지난주와 비슷한 ${c}%예요.`);
+  } else {
+    lines.push(`이번 주 ${week.activeDays.size}일 · ${cur.n}문제를 했고, 처음에 맞힌 문제는 ${c}%예요.`);
+  }
+  // ② 영역 (영역마다 5문제 넘게 푼 것만)
+  const cats = CATEGORIES.map((cat) => {
+    const t = cat.games.reduce((a, g) => { const x = week.perGame[g.id]; return x ? { first: a.first + x.first, n: a.n + totalOf(x) } : a; }, { first: 0, n: 0 });
+    return { cat, n: t.n, rate: pct(t.first, t.n) };
+  }).filter((x) => x.n >= 5).sort((a, b) => b.rate - a.rate);
+  const best = cats[0];
+  const worst = cats.length > 1 && best.rate - cats[cats.length - 1].rate >= 15 ? cats[cats.length - 1] : null;
+  if (best && worst) lines.push(`‘${best.cat.name}’ 놀이는 잘하고, ‘${worst.cat.name}’ 놀이를 어려워해요.`);
+  else if (best) lines.push(`‘${best.cat.name}’ 놀이를 가장 잘해요 (처음에 맞힘 ${best.rate}%).`);
+  // ③ 다음 연습: 어려워한 영역에서 처음에 맞힌 비율이 가장 낮은 놀이, 없으면 아직 안 해 본 놀이
+  const area = (worst ?? cats[cats.length - 1])?.cat;
+  const tried = (area?.games ?? GAMES).filter((g) => week.perGame[g.id] && totalOf(week.perGame[g.id]) >= 3)
+    .map((g) => ({ g, rate: pct(week.perGame[g.id].first, totalOf(week.perGame[g.id])) }))
+    .filter((x) => x.rate < 80).sort((a, b) => a.rate - b.rate);
+  let next = tried[0]?.g;
+  if (next) lines.push(`다음 주에는 ‘${next.title}’ 놀이를 2~3번 더 해 보세요.`);
+  else {
+    next = (area?.games ?? GAMES).find((g) => !week.perGame[g.id] && DAILY_GAMES.includes(g)) ?? null;
+    lines.push(next ? `잘하고 있어요. 새 놀이 ‘${next.title}’도 해 보세요.` : '잘하고 있어요. 지금처럼 하루 10분이면 충분해요.');
+  }
+  return box(lines, next ? el('button', { class: 'pill-btn insight-go', onclick: () => playGame(next, { via: 'insight' }) }, `${next.icon} ${next.title} 해 보기 ›`) : null);
+}
+
 function recordsTab() {
   const range7 = store.get('recRange', 7);
   const { perGame, activeDays } = statsSince(range7);
@@ -6771,6 +6879,10 @@ function recordsTab() {
 
   return [
     ...tabHeader('기록', '이 기기에서 한 학습이 저장돼요'),
+    recordInsights(),
+    el('div', { class: 'keep-row' },
+      el('span', {}, '⚠️ 브라우저 데이터를 지우면 기록이 사라져요'),
+      el('button', { class: 'pill-btn', onclick: async () => toast(await saveBackupFile()) }, '📤 기록 파일로 저장')),
     el('button', { class: 'report-link', onclick: showReport }, '📋 선생님께 보여 드릴 기록 한 장 ›'),
     el('div', { class: 'level-seg range-seg', role: 'radiogroup', 'aria-label': '기간' },
       [7, 30].map((n) => el('button', {
@@ -6825,6 +6937,7 @@ function recordsTab() {
           el('span', { class: 'rec-meta' }, `${LEVELS[rec.level]?.name ?? ''} · ${rec.correct}/${rec.total} 맞음`),
           el('b', {}, settings.showScore ? `${rec.score}점` : '✅'))))
         : el('p', { class: 'empty' }, '아직 기록이 없어요. 오늘의 학습을 해 보세요!')),
+    el('p', { class: 'care-note' }, '이 기록은 놀이 결과예요. 발달 진단이 아니에요. ', CARE_TEXT),
   ];
 }
 
@@ -6968,6 +7081,7 @@ function settingsTab() {
     backupPanel(),
     el('section', { class: 'panel' },
       el('h2', { class: 'panel-title' }, '🧩 우리 아이에게 맞추기'),
+      switchRow('coach', '👪 문제마다 부모 한 문장', '놀이 화면 아래 · 말하기 탭 위에 지금 할 말과 기다릴 시간을 알려 줘요'),
       switchRow('autoHint', '💡 기다리면 힌트', '8초 동안 누르지 않으면 정답이 반짝여요'),
       switchRow('missSound', '🔔 틀렸을 때 소리', '소리에 예민하면 꺼 두세요 (말 안내는 그대로)'),
       segRow('choiceN', '🔢 보기 개수', '한 문제에 나오는 보기 수예요. 놀이마다 되는 만큼만 바뀌고, 2개만 되는 놀이는 그대로예요', CHOICE_OPTIONS),
@@ -7098,6 +7212,16 @@ function qrSvg(text) {
   });
 }
 
+// 기록 파일로 저장 (설정 · 기록 탭에서 같이 씀). version 2: 사진 · 목소리(media)도 함께
+async function saveBackupFile() {
+  const blob = new Blob([JSON.stringify({ app: 'ssukssuknori', version: 2, savedAt: new Date().toISOString(), data: backupData(), media: await backupMedia() })], { type: 'application/json' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `쑥쑥생각놀이-기록-${dateKey(new Date())}.json` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  markBackedUp();
+  return IN_APP ? '카카오톡 · 네이버 앱 안에서는 저장이 안 될 수 있어요. 크롬 · 사파리로 열어 다시 해 주세요.' : '파일을 저장했어요. 새 기기에서 ‘파일에서 불러오기’로 열어 주세요.';
+}
+
 function backupPanel() {
   const status = el('p', { class: 'setting-desc backup-status', 'aria-live': 'polite' });
   const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'backup-file' });
@@ -7117,15 +7241,7 @@ function backupPanel() {
     }
     askReplace(status, data, '파일의', media);
   });
-  const save = async () => {
-    // version 2: 사진 · 목소리(media)도 함께 저장
-    const blob = new Blob([JSON.stringify({ app: 'ssukssuknori', version: 2, savedAt: new Date().toISOString(), data: backupData(), media: await backupMedia() })], { type: 'application/json' });
-    const a = el('a', { href: URL.createObjectURL(blob), download: `쑥쑥생각놀이-기록-${dateKey(new Date())}.json` });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    markBackedUp();
-    status.textContent = IN_APP ? '카카오톡 · 네이버 앱 안에서는 저장이 안 될 수 있어요. 크롬 · 사파리로 열어 다시 해 주세요.' : '파일을 저장했어요. 새 기기에서 ‘파일에서 불러오기’로 열어 주세요.';
-  };
+  const save = async () => { status.textContent = await saveBackupFile(); };
 
   // ① 코드 만들기 (보내는 기기)
   const made = el('div', { class: 'move-made', 'aria-live': 'polite' });
@@ -7269,7 +7385,7 @@ function guideAbout() {
       el('ul', { class: 'guide-list' },
         el('li', {}, '쑥쑥 생각놀이는 집에서 하는 연습 도구예요. 진단이나 치료를 대신하지 않아요.'),
         el('li', {}, '아이를 맡고 계신 치료사 · 특수교사 선생님과 목표를 함께 정하면 더 좋아요.'),
-        el('li', {}, '로그인이 없어요. 아이의 학습 기록(맞힌 문제 · 달력)은 이 기기의 브라우저에만 저장돼요. 휴대폰을 바꿀 때는 설정의 ‘💾 기록 옮기기’로 옮겨 주세요.'),
+        el('li', {}, '로그인이 없어요. 아이의 학습 기록(맞힌 문제 · 달력)은 이 기기의 브라우저에 저장돼요. 사이트에는 이름 없이 놀이를 시작 · 끝냈는지 같은 이용 통계만 남아요. 휴대폰을 바꿀 때는 설정의 ‘💾 기록 옮기기’로 옮겨 주세요.'),
         el('li', {}, '사이트 운영을 위해 접속 정보(접속 시간 · IP 주소 · 기기 종류)를 모아요. ',
           el('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침 보기')),
         el('li', {}, '무료인지, 기록은 어디에 저장되는지 등 궁금한 점은 ',
@@ -7362,8 +7478,16 @@ const BUILD_GROUPS = [
 ];
 const BUILD_MAX = 4;
 
-function sentenceBuilder() {
-  const picked = [];
+// 만든 문장은 화면을 나갔다 와도 · 새로고침해도 남음 (사진 카드는 id로 기억했다가 지금 사진으로 다시 붙임)
+const BUILD_KEY = 'talkSentence';
+function sentenceBuilder(onSay = () => {}) {
+  const mineNow = [...talkCustomList(), ...familyList()];
+  const picked = store.get(BUILD_KEY, []).flatMap((w) => {
+    if (!w.mine) return [w];
+    const c = mineNow.find((m) => m.id === w.mine);
+    return c ? [{ ...w, text: c.name, img: c.img }] : [];
+  }).slice(-BUILD_MAX);
+  const keep = () => store.set(BUILD_KEY, picked.map(({ icon, text, act, mine }) => ({ icon, text, act, mine })));
   const strip = el('div', { class: 'build-strip', 'aria-live': 'polite' });
   const sentence = () => {
     // 누른 차례를 지키되 '주세요 · 싫어요' 같은 동작 낱말은 끝으로 (과자 + 주세요 → "과자 주세요")
@@ -7375,13 +7499,15 @@ function sentenceBuilder() {
       ? picked.map((w) => el('span', { class: 'build-chip' }, el('span', { class: 'build-chip-icon' }, w.img ? el('img', { class: 'build-chip-img', src: w.img, alt: '' }) : w.icon), el('b', {}, w.text)))
       : [el('span', { class: 'talk-said-hint' }, '카드를 차례로 눌러 문장을 만들어요')]));
     playBtn.disabled = !picked.length;
+    keep();
   };
-  const playBtn = el('button', { class: 'btn-main build-play', onclick: () => { if (picked.length) speak(sentence(), true); } }, '▶ 말하기');
+  const playBtn = el('button', { class: 'btn-main build-play', onclick: () => { if (picked.length) { speak(sentence(), true); onSay(sentence()); } } }, '▶ 말하기');
   const add = (icon, text, act, node, mine = null) => {
     if (picked.length >= BUILD_MAX) picked.shift();
-    picked.push({ icon, text, act, img: mine?.img });
+    picked.push({ icon, text, act, img: mine?.img, mine: mine?.id });
     if (mine) logCardPlay(mine.id, !!mine.voice);
     if (mine?.voice) playVoice(mine.voice, text); else speak(text, true);
+    onSay(text);
     node.classList.remove('pop');
     void node.offsetWidth;
     node.classList.add('pop');
@@ -7433,11 +7559,14 @@ function talkTab() {
       class: `seg${v === mode ? ' on' : ''}`, role: 'radio', 'aria-checked': String(v === mode),
       onclick: () => { store.set('talkMode', v); showHome('talk'); },
     }, el('span', { class: 'seg-name' }, name))));
-  const waitTip = settings.tips ? el('p', { class: 'talk-wait-tip' }, `👪 ${WAIT_TIP}`) : null;
-  if (mode === 'build') return [...tabHeader('말하기', '낱말 카드를 이어 문장으로 말해요'), talkInstallNote(), modeSeg, waitTip, ...sentenceBuilder().filter(Boolean), helperCard()];
+  const waitTip = settings.coach ? el('p', { class: 'talk-wait-tip' }, `👪 ${WAIT_TIP}`) : null;
+  // 카드를 누르면 그 낱말로 부모 한 문장 (따라 말하기 + 3초 기다리기)
+  const coachTalk = (text) => { if (waitTip) waitTip.textContent = `👪 "${text}" 하고 한 번 더 말해 주고, 아이가 따라 할 때까지 3초 기다려 주세요.`; };
+  if (mode === 'build') return [...tabHeader('말하기', '낱말 카드를 이어 문장으로 말해요'), talkInstallNote(), modeSeg, waitTip, ...sentenceBuilder(coachTalk).filter(Boolean), helperCard()];
   const said = el('div', { class: 'talk-said', 'aria-live': 'polite' }, el('span', { class: 'talk-said-hint' }, '그림을 누르면 말해 줘요'));
   const say = (icon, text, node, voice = null) => {
     if (voice) playVoice(voice, text); else speak(text, true);
+    coachTalk(text);
     said.replaceChildren(el('span', { class: 'talk-said-icon' }, icon), el('b', {}, text));
     node.classList.remove('pop');
     void node.offsetWidth;
@@ -8253,13 +8382,16 @@ function playSession(session) {
   const usedKeys = new Set(); // 이번에 이미 나온 문제
   let lastKey = null;
   const stage = el('main', { class: 'stage' });
+  const coach = coachBar();
   // 한 가지 놀이를 골라 할 때만 보호자 도움말 (오늘의 학습은 일정표가 있어 화면이 복잡해지지 않게 뺌)
   const tipBar = () => {
     if (!settings.tips || session.logId) return null;
+    if (settings.coach && (session.schedule || new Set(rounds.map((r) => r.game)).size !== 1 || !gameTip(rounds[0].game))) return null;
     const tip = !session.schedule && new Set(rounds.map((r) => r.game)).size === 1 ? gameTip(rounds[0].game) : null;
     // 모든 놀이 시작에 늘 같은 코칭 한 줄 (오늘의 학습은 일정표가 있어 이 줄만)
     const bar = el('div', { class: 'parent-tip' }, el('span', {}, '👪'),
-      el('p', {}, el('b', { class: 'wait-tip' }, WAIT_TIP), tip ? el('br') : null, tip),
+      // 부모 한 문장을 켜 두면 기다리기는 문제마다 아래에 나오므로 위에는 놀이 도움말만
+      el('p', {}, settings.coach ? null : el('b', { class: 'wait-tip' }, WAIT_TIP), tip && !settings.coach ? el('br') : null, tip),
       el('button', { class: 'parent-tip-x', 'aria-label': '도움말 닫기', onclick: () => bar.remove() }, '✕'));
     return bar;
   };
@@ -8307,6 +8439,7 @@ function playSession(session) {
     strip,
     tipBar(),
     stage,
+    coach.node,
   );
   const myScreen = mount(screenEl);
   const alive = () => screenId === myScreen;
@@ -8354,6 +8487,7 @@ function playSession(session) {
     if (every && !session.logId && state.index > 0 && state.index % every === 0 && !breaks.has(state.index)) {
       breaks.add(state.index);
       rec = null;
+      coach.show(null);
       stage.replaceChildren(breakTime(ctx, next));
       return;
     }
@@ -8378,6 +8512,7 @@ function playSession(session) {
       if (!announced.has(current)) {
         announced.add(current);
         rec = null; // 일정표를 보는 동안에는 패스가 눌리지 않게
+        coach.show(null);
         const step = steps[current];
         const prev = steps[current - 1];
         stage.append(
@@ -8410,6 +8545,7 @@ function playSession(session) {
     }
     usedKeys.add(key);
     lastKey = key;
+    coach.show(coachText(game, rec));
   }
 
   function finish(correct, kind) {
@@ -8607,6 +8743,7 @@ function showResult(session, state) {
         el('small', {}, '▶ 다음 놀이'),
         el('b', {}, `${nextGame.icon} ${nextGame.title}`)) : null,
       session.schedule && !session.course && rewardToday() ? el('div', { class: 'result-reward pop' }, `🎁 약속한 ${rewardToday().join(' ')} 시간이에요!`) : null,
+      session.schedule && !session.course ? tomorrowLine() : null,
       session.schedule && !session.course ? el('button', { class: 'brag-btn', onclick: () => shareBrag(stars) }, '💌 가족에게 자랑하기') : null,
       (() => {
         const games = new Set(state.records.map((r) => r.game));
@@ -10059,7 +10196,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 160;
+const APP_VERSION = 161;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
