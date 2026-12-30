@@ -513,7 +513,7 @@ path.dl-line { fill: none; stroke-linejoin: round; }
   outline-offset: -4px;
   animation: hint-blink 1s ease-in-out infinite;
 }
-.stage .tried { opacity: .3; }
+.stage .tried { opacity: .3; filter: grayscale(.6); }
 @keyframes hint-pulse {
   0%, 100% { transform: scale(1); box-shadow: 0 0 0 4px rgba(227, 162, 90, .9); }
   50% { transform: scale(1.08); box-shadow: 0 0 0 12px rgba(227, 162, 90, .3); }
@@ -2946,3 +2946,24 @@ body.tts-on .speak-btn { background: #4aa3df; color: #fff; box-shadow: 0 0 0 4px
 .card-store-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border-radius: 14px; background: #eef8ff; border: 2px solid #a9d3f2; word-break: keep-all; }
 .card-store-note span { font-size: 14px; color: var(--muted); line-height: 1.5; }
 .build-chip-img { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; vertical-align: middle; }
+
+/* ---------- 말하기: 핵심 말 보드 (6개 · 늘 같은 자리) ---------- */
+.talk-board { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 4px 0 14px; }
+.talk-card.board { min-height: 128px; border: 3px solid #f5e3b5; }
+.talk-card.board .talk-icon { font-size: 52px; }
+.talk-card.board .talk-text { font-family: 'Jua', sans-serif; font-size: 26px; }
+@media (min-width: 700px) {
+  .talk-board { grid-template-columns: repeat(3, 1fr); }
+  .talk-card.board { min-height: 160px; }
+}
+.talk-wait-tip { margin: 0 2px 10px; padding: 8px 12px; border-radius: 14px; background: #f4effc; color: #5b4a86; font-size: 14px; line-height: 1.45; }
+.parent-tip .wait-tip { font-weight: 700; }
+
+/* ---------- 오늘의 학습 시작: 보기 개수 ---------- */
+.choice-pick { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: min(100%, 420px); margin: 12px auto 0; }
+.choice-pick-name { font-size: 15px; color: var(--muted, #8a7a62); text-align: center; }
+.choice-seg .seg-name { white-space: nowrap; font-size: min(16px, 4.2vw); }
+.level-seg:has(> .seg:nth-child(4)) { grid-template-columns: repeat(4, 1fr); }
+.choice-seg { margin-bottom: 0; }
+.choice-seg .seg { padding: 12px 2px; }
+.voice-seg:has(> .seg:nth-child(4)) .seg-name { font-size: min(16px, 4vw); white-space: nowrap; }

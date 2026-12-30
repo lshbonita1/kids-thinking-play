@@ -129,6 +129,7 @@ const settings = {
   tips: store.get('tips', true), // 놀이를 시작할 때 보호자 도움말 보이기
   missSound: store.get('missSound', false), // 틀렸을 때 효과음 (소리에 예민한 아이가 많아 기본은 끔)
   autoHint: store.get('autoHint', true), // 한동안 누르지 않으면 정답을 반짝여 도와주기
+  choiceN: store.get('choiceN', 0), // 보기 개수: 0 난이도대로 · 2 쉬움 · 3 기본 · 4 도전 (놀이가 되는 범위 안에서만)
   showScore: store.get('showScore', false), // 놀이 중 점수 보이기 (기본은 진행 막대만)
   praise: store.get('praise', 'full'), // 맞혔을 때: full 효과음+말 · voice 말만 · quiet 소리 없이 쑥쑥이만
   praiseVary: store.get('praiseVary', false), // 칭찬 말을 여러 가지로 (기본은 늘 같은 말 = 예측 가능)
@@ -548,11 +549,25 @@ function autoHint(ctx, right) {
   }, AUTO_HINT_MS);
 }
 
+// 1번 틀리면: 누른 보기만 흐리게 하고 "다시 찾아볼까?" (보기가 하나 줄어 고르기 쉬워짐)
+// 2번 틀리면(또는 남은 오답이 없으면): 정답 테두리를 은은하게 반짝여 아이가 직접 눌러 끝내게
+// 빨간 표시는 쓰지 않음. 힌트를 보고 맞혀도 칭찬은 같고, 기록에만 hintUsed로 남음
+const choiceMisses = new WeakMap();
 function retryChoice(ctx, wrong, right) {
-  wrong.classList.add('bad', 'tried');
+  const n = (choiceMisses.get(right) ?? 0) + 1;
+  choiceMisses.set(right, n);
+  wrong.classList.add('tried');
   wrong.disabled = true;
-  right.classList.add('hint');
-  ctx.miss('반짝이는 것을 눌러 볼까요?');
+  const box = right.parentElement;
+  const wrongLeft = box && box.contains(wrong)
+    ? [...box.children].some((b) => b !== right && !b.disabled && !b.classList.contains('tried'))
+    : true;
+  if (n >= 2 || !wrongLeft) {
+    right.classList.add('hint');
+    ctx.miss('반짝이는 것을 눌러 볼까요?');
+  } else {
+    ctx.miss('다시 찾아볼까?');
+  }
 }
 
 // 문제 그림과 보기를 헷갈리지 않도록 보기 위에 다는 안내
@@ -1029,7 +1044,7 @@ const patternGame = {
     // 첫 묶음은 규칙을 보여주기 위해 비워두지 않음
     const blank = unit.length + rand(seq.length - unit.length);
     const answer = seq[blank];
-    const choiceCount = PATTERN_CHOICES[ctx.level];
+    const choiceCount = levelChoices(PATTERN_CHOICES, ctx, i);
     const choices = shuffle([
       answer,
       ...shuffle(kinds.filter((k) => k !== answer)),
@@ -1498,7 +1513,7 @@ const listenGame = {
   color: '#d4e8f7',
 
   round(i, ctx) {
-    const picked = sample(LISTEN_WORDS, LISTEN_CHOICES[ctx.level][i < 5 ? 0 : 1]);
+    const picked = sample(LISTEN_WORDS, levelChoices(LISTEN_CHOICES, ctx, i));
     const [word, answer] = picked[0];
     const choices = shuffle(picked.map(([, e]) => e));
     const rec = { word, answer, chosen: null };
@@ -1694,7 +1709,7 @@ const matchGame = {
   round(i, ctx) {
     const pair = pick(MATCH_PAIRS);
     const others = MATCH_PAIRS.filter((x) => x.kind !== pair.kind).map((x) => x.a);
-    const choices = shuffle([pair.a, ...sample(others, MATCH_CHOICES[ctx.level][i < 5 ? 0 : 1] - 1)]);
+    const choices = shuffle([pair.a, ...sample(others, levelChoices(MATCH_CHOICES, ctx, i) - 1)]);
     const rec = { pair, chosen: null };
 
     const show = photoRenderer([pair.q, ...choices]);
@@ -2681,7 +2696,7 @@ const useGame = {
     const ask = pick(USE_ASKS.filter((a) => USE_LEVEL_ASKS[ctx.level].includes(a.id)));
     const items = Object.keys(USE_ITEMS);
     const answer = pick(items.filter((e) => USE_ITEMS[e].includes(ask.id)));
-    const count = USE_CHOICES[ctx.level][i < 5 ? 0 : 1];
+    const count = levelChoices(USE_CHOICES, ctx, i);
     // 보기는 서로 다른 쓰임에서 하나씩 (같은 쓰임 그림이 두 개면 헷갈림)
     const otherAsks = shuffle(USE_LEVEL_ASKS[ctx.level].filter((a) => a !== ask.id));
     const wrongs = otherAsks.slice(0, count - 1).map((a) => pick(items.filter((e) => USE_ITEMS[e].includes(a) && !USE_ITEMS[e].includes(ask.id))));
@@ -2927,9 +2942,17 @@ function choiceReview(rec, render = String) {
     el('div', { class: 'review-note' }, rec.say));
 }
 
+// 단계별 보기 개수 표: [단계] 또는 [단계][앞 5문제, 뒤 5문제]
+// 보호자가 '보기 개수'를 정했으면 그 수로 (그 놀이 표의 최대 개수를 넘지 않게, 난이도 알아보기는 그대로)
+function levelChoices(table, ctx, i) {
+  const row = table[ctx.level];
+  const base = Array.isArray(row) ? row[i < 5 ? 0 : 1] : row;
+  if (!settings.choiceN || ctx.testRound) return base;
+  return Math.max(2, Math.min(settings.choiceN, Math.max(...table.flat())));
+}
 // 단계별 [앞 5문제, 뒤 5문제] 보기 개수 (여러 놀이가 같이 씀)
 const BASIC_CHOICES = [[2, 2], [2, 3], [3, 4]];
-const basicChoiceCount = (ctx, i) => BASIC_CHOICES[ctx.level][i < 5 ? 0 : 1];
+const basicChoiceCount = (ctx, i) => levelChoices(BASIC_CHOICES, ctx, i);
 
 /* ---------- 놀이: 소리 듣고 찾기 ---------- */
 // 어려움에서는 동물 말고 탈것 · 물건 소리도 나옴
@@ -3668,7 +3691,7 @@ const familyGame = {
       );
       return rec;
     }
-    const picks = sample(people, Math.min(people.length, [2, 3, 4][ctx.level]));
+    const picks = sample(people, Math.min(people.length, levelChoices([2, 3, 4], ctx, i)));
     const answer = picks[0];
     const rec = choiceRound(ctx, {
       say: `${topicParticle(answer.name)} 어디 있어요?`,
@@ -4139,7 +4162,7 @@ const whyGame = {
     const q = pick(pool);
     const f = FEELINGS[q.feel];
     // 그 기분일 수도 있는 상황(avoid)은 보기에서 뺌
-    const wrongs = sample(pool.filter((s) => s.feel !== q.feel && !(s.avoid || []).includes(q.feel)), WHY_CHOICES[ctx.level][i < 5 ? 0 : 1] - 1);
+    const wrongs = sample(pool.filter((s) => s.feel !== q.feel && !(s.avoid || []).includes(q.feel)), levelChoices(WHY_CHOICES, ctx, i) - 1);
     const rec = choiceRound(ctx, {
       say: `왜 ${f.adj} 얼굴일까요?`,
       choices: shuffle([q, ...wrongs]),
@@ -4180,6 +4203,24 @@ const GAME_TIPS = {
   rhythm: '먼저 아이와 무릎이나 책상을 "쿵쿵" 치며 함께 연습해 보세요.',
   safety: '위험한 물건은 생활 속에서도 "위험해" 같은 짧고 같은 말로 알려 주세요.',
 };
+// 결과 화면 맨 아래 '집에서 1분 미션' 한 줄 (모든 놀이에 문장이 있음 — audit에서 확인)
+const WAIT_TIP = '정답을 바로 말하지 말고, 3~5초만 천천히 기다려 주세요.';
+// 보기 개수 고르기 (오늘의 학습 시작 화면 · 설정에서 같이 씀)
+const CHOICE_OPTIONS = [{ v: 0, name: '난이도대로' }, { v: 2, name: '2개' }, { v: 3, name: '3개' }, { v: 4, name: '4개' }];
+function choiceSeg(onPick) {
+  return el('div', { class: 'level-seg choice-seg', role: 'radiogroup', 'aria-label': '보기 개수' },
+    CHOICE_OPTIONS.map((o) => el('button', {
+      class: `seg${o.v === settings.choiceN ? ' on' : ''}`, role: 'radio', 'aria-checked': String(o.v === settings.choiceN),
+      onclick: () => { settings.choiceN = o.v; store.set('choiceN', o.v); onPick(); },
+    }, el('span', { class: 'seg-name' }, o.name))));
+}
+function choicePicker() {
+  const box = el('div', { class: 'choice-pick' });
+  const draw = () => box.replaceChildren(el('span', { class: 'choice-pick-name' }, '👪 보기 개수'), choiceSeg(draw));
+  draw();
+  return box;
+}
+const homeMission = (text) => el('div', { class: 'home-try' }, el('b', {}, '🏠 집에서 1분 미션'), el('p', {}, text));
 // 놀이가 끝난 뒤 '오늘 집에서 해 보기' (화면에서 한 것을 생활 속 실제 물건 · 상황으로 다시 해 보기 = 일반화)
 const HOME_TRY = {
   diff: '똑같은 컵 두 개 중 하나에만 빨대를 꽂아 두고 "뭐가 달라?" 하고 물어보세요. 장난감 하나를 바꿔 놓아도 좋아요.',
@@ -4240,7 +4281,7 @@ const HOME_TRY = {
   rhythm: '냄비나 책상을 "쿵쿵" 두드리고 아이가 똑같이 따라 치게 해 보세요.',
   why: '아이가 기쁘거나 속상할 때 "선물 받아서 기뻐요"처럼 기분과 이유를 함께 말해 주세요.',
   say: '밥 먹을 때 숟가락을 들고 "이게 뭐야?" 하고 기다려 주세요. 대답하면 "맞아, 숟가락!" 하고 한 번 더 말해 주세요.',
-  family: '가족 사진을 보며 "엄마 어디 있어?" 하고 실제 가족을 가리켜 보게 해 주세요.',
+  family: '방금 맞힌 사진 속 실제 물건 · 사람을 가리키며 이름을 한 번만 들려주세요.',
 };
 
 function gameTip(game) {
@@ -4603,7 +4644,7 @@ function copula(word) {
 }
 // 단계별 [앞 5문제, 뒤 5문제] 보기 개수: 쉬움 2 · 보통 2→3 · 어려움 3→4
 const NEW_CHOICES = [[2, 2], [2, 3], [3, 4]];
-const newChoiceCount = (ctx, i) => NEW_CHOICES[ctx.level][i < 5 ? 0 : 1];
+const newChoiceCount = (ctx, i) => levelChoices(NEW_CHOICES, ctx, i);
 // 그림 종류 (보기를 서로 다른 종류에서 골라 헷갈리지 않게)
 const KIND_OF = {};
 [['과일', '🍎🍌🍇🍓🍉🍊'], ['동물', '🐶🐱🐰🐷🐘🦒🐧🐸🐳🐄🐟'], ['곤충 · 새', '🦋🐝🐥'], ['탈것', '🚗🚌🚲✈️'], ['물건', '🎈⚽🧸☂️'], ['채소 · 꽃', '🥕🌸']]
@@ -5448,7 +5489,7 @@ function showSeedResult(session, state) {
         el('b', {}, `🗣️ ${ask}`),
         el('div', { class: 'seed-talk-cards' }, choices.map((c) => el('button', { class: 'seed-talk-card', onclick: () => { logAct('talk'); speak(c.say, true); } }, c.icon, el('span', {}, c.label)))),
         el('button', { class: 'pill-btn', onclick: () => { logAct('talkcards'); showHome('talk'); } }, '말하기 카드로 더 이야기하기 ›')),
-      settings.tips ? el('div', { class: 'home-try' }, el('b', {}, '🏠 오늘 집에서 해 보기'), el('p', {}, HOME_TRY.seed)) : null,
+      homeMission(HOME_TRY.seed),
       el('div', { class: 'result-actions' },
         el('button', { class: 'btn-main', onclick: () => { logAct('again'); session.restart(); } }, '다시 키우기'),
         el('button', { class: 'btn-main alt', onclick: () => { logAct('home'); showHome(); } }, '처음으로')))));
@@ -6654,8 +6695,9 @@ const SESSIONS_KEY = 'sessions';
 function logSessions(state) {
   const by = new Map();
   for (const r of state.records) {
-    const row = by.get(r.game.id) ?? { d: dateKey(new Date()), g: r.game.id, lv: state.level, n: 0, f: 0 };
+    const row = by.get(r.game.id) ?? { d: dateKey(new Date()), g: r.game.id, lv: state.level, n: 0, f: 0, h: 0 };
     row.n++;
+    if (r.hintUsed) row.h++; // 힌트를 보고 맞힌 문제 수
     if (r.correct) row.f++;
     by.set(r.game.id, row);
   }
@@ -6928,6 +6970,7 @@ function settingsTab() {
       el('h2', { class: 'panel-title' }, '🧩 우리 아이에게 맞추기'),
       switchRow('autoHint', '💡 기다리면 힌트', '8초 동안 누르지 않으면 정답이 반짝여요'),
       switchRow('missSound', '🔔 틀렸을 때 소리', '소리에 예민하면 꺼 두세요 (말 안내는 그대로)'),
+      segRow('choiceN', '🔢 보기 개수', '한 문제에 나오는 보기 수예요. 놀이마다 되는 만큼만 바뀌고, 2개만 되는 놀이는 그대로예요', CHOICE_OPTIONS),
       switchRow('showScore', '💯 점수 보이기', '끄면 점수 대신 해낸 문제 수로 보여요 (놀이 중에는 진행 막대만)'),
       el('h3', { class: 'setting-group' }, '🌟 칭찬 · 쉬는 시간'),
       segRow('praise', '🎉 맞혔을 때', '소리에 예민하면 "말만"이나 "조용히"를 골라 주세요',
@@ -7306,6 +7349,8 @@ const TALK_GROUPS = [
 ];
 
 // 어디서나 자주 쓰는 핵심 낱말: 손이 위치를 기억하도록 늘 같은 자리 · 같은 순서에 둠 (보완대체의사소통 원칙)
+// 핵심 말 보드: 처음 말을 트는 아이용 6개. 순서 · 자리를 절대 바꾸지 않음 (손이 자리를 기억하게)
+const TALK_CORE_BOARD = [['➕', '더'], ['✋', '그만'], ['🙏', '주세요'], ['🙅', '싫어요'], ['🤲', '도와주세요'], ['🚽', '화장실']];
 const TALK_CORE = [['➕', '더'], ['✋', '그만'], ['🙏', '도와줘요'], ['🙅', '싫어요'], ['👉', '이거요'], ['🏁', '다 했어요']];
 
 // 문장 만들기 낱말 카드: 누구 · 무엇 · 어떻게 (동작 낱말은 누른 순서와 상관없이 문장 끝으로)
@@ -7384,11 +7429,12 @@ function talkInstallNote() {
 function talkTab() {
   const mode = store.get('talkMode', 'one');
   const modeSeg = el('div', { class: 'level-seg talk-mode', role: 'radiogroup', 'aria-label': '말하기 방식' },
-    [['one', '💬 한 장씩'], ['build', '🧩 문장 만들기']].map(([v, name]) => el('button', {
+    [['core', '⭐ 핵심 말'], ['one', '💬 한 장씩'], ['build', '🧩 문장 만들기']].map(([v, name]) => el('button', {
       class: `seg${v === mode ? ' on' : ''}`, role: 'radio', 'aria-checked': String(v === mode),
       onclick: () => { store.set('talkMode', v); showHome('talk'); },
     }, el('span', { class: 'seg-name' }, name))));
-  if (mode === 'build') return [...tabHeader('말하기', '낱말 카드를 이어 문장으로 말해요'), talkInstallNote(), modeSeg, ...sentenceBuilder().filter(Boolean), helperCard()];
+  const waitTip = settings.tips ? el('p', { class: 'talk-wait-tip' }, `👪 ${WAIT_TIP}`) : null;
+  if (mode === 'build') return [...tabHeader('말하기', '낱말 카드를 이어 문장으로 말해요'), talkInstallNote(), modeSeg, waitTip, ...sentenceBuilder().filter(Boolean), helperCard()];
   const said = el('div', { class: 'talk-said', 'aria-live': 'polite' }, el('span', { class: 'talk-said-hint' }, '그림을 누르면 말해 줘요'));
   const say = (icon, text, node, voice = null) => {
     if (voice) playVoice(voice, text); else speak(text, true);
@@ -7402,10 +7448,22 @@ function talkTab() {
       el('span', { class: 'talk-icon' }, icon), el('span', { class: 'talk-text' }, text));
     return node;
   };
+  if (mode === 'core') {
+    return [
+      ...tabHeader('말하기', '가장 많이 쓰는 말 6개예요'),
+      talkInstallNote(),
+      modeSeg,
+      waitTip,
+      said,
+      el('div', { class: 'talk-board' }, TALK_CORE_BOARD.map((c) => card(c, '#fff1c9', 'board'))),
+      settings.tips ? el('p', { class: 'talk-tip' }, '👪 보호자가 먼저 카드를 눌러 말해 보여 주세요. 6개는 늘 같은 자리에 있어요. 익숙해지면 ‘💬 한 장씩’으로 넓혀 가요.') : null,
+    ];
+  }
   return [
     ...tabHeader('말하기', '하고 싶은 말을 그림으로 눌러요'),
     talkInstallNote(),
     modeSeg,
+    waitTip,
     said,
     el('div', { class: 'talk-yesno' }, card(['👍', '네'], '#d5f0dc', 'big'), card(['👎', '아니요'], '#fbdcdc', 'big')),
     el('section', { class: 'talk-group talk-core' },
@@ -8197,9 +8255,11 @@ function playSession(session) {
   const stage = el('main', { class: 'stage' });
   // 한 가지 놀이를 골라 할 때만 보호자 도움말 (오늘의 학습은 일정표가 있어 화면이 복잡해지지 않게 뺌)
   const tipBar = () => {
-    const tip = !session.schedule && settings.tips && new Set(rounds.map((r) => r.game)).size === 1 ? gameTip(rounds[0].game) : null;
-    if (!tip) return null;
-    const bar = el('div', { class: 'parent-tip' }, el('span', {}, '👪'), el('p', {}, tip),
+    if (!settings.tips || session.logId) return null;
+    const tip = !session.schedule && new Set(rounds.map((r) => r.game)).size === 1 ? gameTip(rounds[0].game) : null;
+    // 모든 놀이 시작에 늘 같은 코칭 한 줄 (오늘의 학습은 일정표가 있어 이 줄만)
+    const bar = el('div', { class: 'parent-tip' }, el('span', {}, '👪'),
+      el('p', {}, el('b', { class: 'wait-tip' }, WAIT_TIP), tip ? el('br') : null, tip),
       el('button', { class: 'parent-tip-x', 'aria-label': '도움말 닫기', onclick: () => bar.remove() }, '✕'));
     return bar;
   };
@@ -8301,6 +8361,7 @@ function playSession(session) {
     resetPhotoPicks();
     // 난이도 알아보기처럼 문제마다 단계가 다를 수 있음
     ctx.level = rounds[state.index].level ?? level;
+    ctx.testRound = rounds[state.index].level != null;
     counter.textContent = `${state.index + 1} / ${total}`;
     // 한 판이 한 문제인 놀이(씨앗 키우기)는 '1 / 1'과 진행 막대가 뜻이 없어 숨김
     counter.style.visibility = barFill.parentElement.style.visibility = total === 1 ? 'hidden' : '';
@@ -8322,6 +8383,7 @@ function playSession(session) {
         stage.append(
           ...[scheduleBoard(steps, current),
             current === 0 && rewardToday() ? el('div', { class: 'reward-chip' }, `🎁 다 하면 ${rewardToday().join(' ')}!`) : null,
+            current === 0 ? choicePicker() : null,
             el('button', { class: 'btn-main', onclick: next }, current === 0 ? '▶ 시작하기' : '▶ 다음 놀이 하기')].filter(Boolean),
         );
         speak(current === 0
@@ -8358,7 +8420,8 @@ function playSession(session) {
     const passed = kind === 'pass';
     const retried = correct && !!rec.missed;
     correct = correct && !rec.missed;
-    state.records.push({ ...rec, correct, retried, passed, testLevel: ctx.level });
+    // hintUsed: 틀린 뒤 힌트를 보거나 기다려서 반짝임을 보고 맞힘 (성장 기록용, 화면 연출은 같음)
+    state.records.push({ ...rec, correct, retried, passed, hintUsed: !passed && !!rec.missed, testLevel: ctx.level });
     // 짝 맞추기의 '완성'(실수가 많았지만 끝까지 함)은 다시 해서 맞음으로 셈
     recordStat(rec.game.id, passed ? 'pass' : correct ? 'first' : 'retry');
     if (correct) {
@@ -8552,12 +8615,11 @@ function showResult(session, state) {
         return el('div', { class: 'fav-result' }, el('span', {}, '이 놀이가 좋았나요?'), favButton(g), el('small', {}, '누르면 홈에 모여요 · 다시 누르면 빠져요'));
       })(),
       (() => {
-        if (!settings.tips) return null;
-        // 가장 많이 푼 놀이로 (오늘의 학습은 여러 놀이가 섞여 있음)
+        // 집에서 1분 미션: 화면에서 한 것을 생활로 (가장 많이 푼 놀이로 (오늘의 학습은 여러 놀이가 섞여 있음)
         const counts = new Map();
         for (const r of state.records) counts.set(r.game, (counts.get(r.game) ?? 0) + 1);
         const g = [...counts].sort((a, b) => b[1] - a[1]).map(([game]) => game).find((game) => HOME_TRY[game.id]);
-        return g ? el('div', { class: 'home-try' }, el('b', {}, '🏠 오늘 집에서 해 보기'), el('p', {}, HOME_TRY[g.id])) : null;
+        return g ? homeMission(HOME_TRY[g.id]) : null;
       })(),
       el('div', { class: `result-actions${nextGame ? ' small' : ''}` },
         el('button', { class: `btn-main${nextGame ? ' alt' : ''}`, onclick: () => { logAct('again'); session.restart(); } }, '다시 하기'),
@@ -9997,7 +10059,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 159;
+const APP_VERSION = 160;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
