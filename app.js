@@ -5448,6 +5448,7 @@ function showSeedResult(session, state) {
         el('b', {}, `🗣️ ${ask}`),
         el('div', { class: 'seed-talk-cards' }, choices.map((c) => el('button', { class: 'seed-talk-card', onclick: () => { logAct('talk'); speak(c.say, true); } }, c.icon, el('span', {}, c.label)))),
         el('button', { class: 'pill-btn', onclick: () => { logAct('talkcards'); showHome('talk'); } }, '말하기 카드로 더 이야기하기 ›')),
+      settings.tips ? el('div', { class: 'home-try' }, el('b', {}, '🏠 오늘 집에서 해 보기'), el('p', {}, HOME_TRY.seed)) : null,
       el('div', { class: 'result-actions' },
         el('button', { class: 'btn-main', onclick: () => { logAct('again'); session.restart(); } }, '다시 키우기'),
         el('button', { class: 'btn-main alt', onclick: () => { logAct('home'); showHome(); } }, '처음으로')))));
@@ -5568,14 +5569,9 @@ function dailyPlan(date) {
   });
 }
 
-function dailyStreak() {
-  let n = store.get(dailyKey(dateKey(daysAgo(0))), null) ? 0 : 1;
-  let streak = 0;
-  while (store.get(dailyKey(dateKey(daysAgo(n))), null)) {
-    streak++;
-    n++;
-  }
-  return streak;
+// 최근 7일 중 오늘의 학습을 끝낸 날 수 (연속 기록처럼 하루 쉬었다고 0으로 돌아가지 않음)
+function dailyWeekDays() {
+  return range(0, 6).filter((n) => store.get(dailyKey(dateKey(daysAgo(n))), null)).length;
 }
 
 function dailyCard() {
@@ -5583,8 +5579,8 @@ function dailyCard() {
   const date = dateKey(today);
   const games = [...new Set(dailyPlan(date).map((r) => r.game))];
   const done = store.get(dailyKey(date), null);
-  const streak = dailyStreak();
-  const info = done ? `✅ 오늘 완료 · ${done.score}점` : `${DAILY_TOTAL}문제`;
+  const week = dailyWeekDays();
+  const info = done ? (settings.showScore ? `✅ 오늘 완료 · ${done.score}점` : `✅ 오늘 ${done.total ?? DAILY_TOTAL}문제 해냈어요`) : `${DAILY_TOTAL}문제`;
 
   return el('section', { class: `daily-card${done ? ' finished' : ''}` },
     el('div', { class: 'daily-top' },
@@ -5593,7 +5589,7 @@ function dailyCard() {
     el('div', { class: 'daily-row' },
       el('div', { class: 'daily-icons' },
         games.map((g) => el('span', { class: 'daily-icon', style: `--c:${g.color}`, title: g.title, 'aria-label': g.title }, g.icon))),
-      el('span', { class: 'daily-info' }, info, streak > 1 ? el('small', {}, `🔥 ${streak}일 연속`) : null)),
+      el('span', { class: 'daily-info' }, info, week > 1 ? el('small', {}, `🌱 이번 주 ${week}일 함께했어요`) : null)),
     done ? null : rewardLine(),
     el('button', { class: 'daily-go', onclick: playDaily }, done ? '다시 하기' : '▶ 시작하기'),
   );
@@ -6641,7 +6637,7 @@ function recordCalendar(activeDays) {
     const daily = store.get(dailyKey(key), null);
     cells.push(el('span', {
       class: `cal-cell${activeDays.has(key) || daily ? ' played' : ''}${n === 0 ? ' today' : ''}`,
-      title: daily ? `${d.getMonth() + 1}월 ${d.getDate()}일 오늘의 학습 ${daily.score}점` : null,
+      title: daily ? `${d.getMonth() + 1}월 ${d.getDate()}일 오늘의 학습 완료${settings.showScore ? ` · ${daily.score}점` : ''}` : null,
     }, el('span', { class: 'cal-date' }, String(d.getDate())), daily ? el('span', { class: 'cal-mark' }, '⭐') : null));
   }
   return el('div', { class: 'calendar' },
@@ -6780,12 +6776,12 @@ function recordsTab() {
       recordCalendar(calendarDays),
       el('p', { class: 'cal-legend' }, '⭐ 오늘의 학습을 끝낸 날 · 초록색 놀이를 한 날')),
     el('section', { class: 'panel' },
-      el('h2', { class: 'panel-title' }, '📋 오늘의 학습 점수 (최근 2주)'),
+      el('h2', { class: 'panel-title' }, settings.showScore ? '📋 오늘의 학습 점수 (최근 2주)' : '📋 오늘의 학습 (최근 2주)'),
       dailies.length
         ? el('ul', { class: 'rec-list' }, dailies.map(({ d, rec }) => el('li', {},
           el('span', {}, `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`),
           el('span', { class: 'rec-meta' }, `${LEVELS[rec.level]?.name ?? ''} · ${rec.correct}/${rec.total} 맞음`),
-          el('b', {}, `${rec.score}점`))))
+          el('b', {}, settings.showScore ? `${rec.score}점` : '✅'))))
         : el('p', { class: 'empty' }, '아직 기록이 없어요. 오늘의 학습을 해 보세요!')),
   ];
 }
@@ -6932,7 +6928,7 @@ function settingsTab() {
       el('h2', { class: 'panel-title' }, '🧩 우리 아이에게 맞추기'),
       switchRow('autoHint', '💡 기다리면 힌트', '8초 동안 누르지 않으면 정답이 반짝여요'),
       switchRow('missSound', '🔔 틀렸을 때 소리', '소리에 예민하면 꺼 두세요 (말 안내는 그대로)'),
-      switchRow('showScore', '💯 놀이 중 점수 보이기', '끄면 진행 막대만 보여요 (점수는 기록에 남아요)'),
+      switchRow('showScore', '💯 점수 보이기', '끄면 점수 대신 해낸 문제 수로 보여요 (놀이 중에는 진행 막대만)'),
       el('h3', { class: 'setting-group' }, '🌟 칭찬 · 쉬는 시간'),
       segRow('praise', '🎉 맞혔을 때', '소리에 예민하면 "말만"이나 "조용히"를 골라 주세요',
         [{ v: 'full', name: '소리+말' }, { v: 'voice', name: '말만' }, { v: 'quiet', name: '조용히' }]),
@@ -7230,7 +7226,7 @@ function guideAbout() {
       el('ul', { class: 'guide-list' },
         el('li', {}, '쑥쑥 생각놀이는 집에서 하는 연습 도구예요. 진단이나 치료를 대신하지 않아요.'),
         el('li', {}, '아이를 맡고 계신 치료사 · 특수교사 선생님과 목표를 함께 정하면 더 좋아요.'),
-        el('li', {}, '로그인이 없어요. 아이의 학습 기록(점수 · 달력)은 이 기기의 브라우저에만 저장돼요. 휴대폰을 바꿀 때는 설정의 ‘💾 기록 옮기기’로 옮겨 주세요.'),
+        el('li', {}, '로그인이 없어요. 아이의 학습 기록(맞힌 문제 · 달력)은 이 기기의 브라우저에만 저장돼요. 휴대폰을 바꿀 때는 설정의 ‘💾 기록 옮기기’로 옮겨 주세요.'),
         el('li', {}, '사이트 운영을 위해 접속 정보(접속 시간 · IP 주소 · 기기 종류)를 모아요. ',
           el('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침 보기')),
         el('li', {}, '무료인지, 기록은 어디에 저장되는지 등 궁금한 점은 ',
@@ -8536,7 +8532,7 @@ function showResult(session, state) {
       el('div', { class: 'result-mascot' }, mascot(stars >= 2 ? 'happy' : 'smile', 'bounce')),
       el('div', { class: 'stars' }, [0, 1, 2].map((k) => el('span', { class: `star${k < stars ? '' : ' off'}` }, '⭐'))),
       el('div', { class: 'result-title' }, `${total}개 중 ${correct}개 맞았어요! ${message}`),
-      el('div', { class: 'result-score' }, `${state.score}점`),
+      settings.showScore ? el('div', { class: 'result-score' }, `${state.score}점`) : null,
       state.newlyMastered?.length ? el('div', { class: 'result-mastery pop' },
         el('b', {}, `🎉 ${state.newlyMastered.map((g) => g.title).join(' · ')}`),
         el('span', {}, `서로 다른 날 ${MASTERY.times}번 연속 ${MASTERY.pct}% 넘게 맞혔어요! ${state.level < 2 ? '다음 단계를 해 볼 때예요.' : '정말 잘하고 있어요.'}`),
@@ -10001,7 +9997,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 158;
+const APP_VERSION = 159;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
