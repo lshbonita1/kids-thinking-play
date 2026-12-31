@@ -6406,12 +6406,11 @@ function todayTab() {
     inAppBanner(),
     // 처음 온 사람: '첫 놀이 해 보기' 하나만 크게. 스티커 · 마을 · 오늘의 학습은 첫 놀이를 마친 뒤에
     ...(isNewcomer()
-      ? [firstVisitCard(), careNote(), levelTestLink(), voiceNotice()]
-      : [levelPicker('compact'), levelTestLink(), voiceNotice(), dailyCard(), bonusCard(), recSection('home'), stickerCard(true), villageCard(), favSection()]),
+      ? [firstVisitCard(), careNote(), levelTestLink(), voiceNotice(), cardbookCard('home')]
+      : [levelPicker('compact'), levelTestLink(), voiceNotice(), dailyCard(), bonusCard(), recSection('home'), stickerCard(true), villageCard(), cardbookCard('home'), favSection()]),
     // 처음 온 사람은 예시 놀이, 다시 온 사람은 위의 추천 놀이가 그 자리를 대신함
     isNewcomer() ? gamePicks(4) : null,
     helperCard(true),
-    cardbookCard('home'),
     el('footer', { class: 'home-foot' },
       // 의견 · 공유 · 질문 · 소개를 한 줄 버튼으로
       el('nav', { class: 'quick-row', 'aria-label': '더 보기' },
@@ -10211,7 +10210,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 164;
+const APP_VERSION = 165;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
