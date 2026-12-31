@@ -6432,6 +6432,16 @@ function todayTab() {
   ];
 }
 
+// 인쇄용 AAC 카드북 PDF (판매 페이지는 새 탭). 효과 · 치료 표현은 쓰지 않음
+const CARDBOOK_URL = 'https://www.latpeed.com/products/ocNAZ';
+function cardbookCard(where) {
+  return el('section', { class: 'cardbook' },
+    el('div', { class: 'cardbook-tag' }, '🖨️ 발달 지원 · 가정 연계 의사소통 놀이 도구'),
+    el('b', { class: 'cardbook-title' }, '인쇄해서 코팅하는 「AAC 말하기 카드북 1호」'),
+    el('p', { class: 'cardbook-desc' }, '핵심 말 6칸 보드 + 생활 카드 30장 + 우리 집 사진 맞춤 6칸 + 스티커판 (A4 10쪽 PDF, 출시 기념 9,900원)'),
+    el('a', { class: 'pill-btn cardbook-go', href: CARDBOOK_URL, target: '_blank', rel: 'noopener', onclick: () => sendLog({ t: 'result', game: 'cardbook', page: `open-${where}` }) }, '카드북 PDF 보러가기 ›'));
+}
+
 // 치료 대체로 오해하지 않게 (첫 화면 · 화면 아래 · 기록 탭에 늘 둠)
 const CARE_TEXT = '이 서비스는 치료를 대신하지 않아요. 걱정이 크면 전문가와 상담해 주세요.';
 const careNote = () => el('p', { class: 'care-note' }, CARE_TEXT);
@@ -7562,7 +7572,7 @@ function talkTab() {
   const waitTip = settings.coach ? el('p', { class: 'talk-wait-tip' }, `👪 ${WAIT_TIP}`) : null;
   // 카드를 누르면 그 낱말로 부모 한 문장 (따라 말하기 + 3초 기다리기)
   const coachTalk = (text) => { if (waitTip) waitTip.textContent = `👪 "${text}" 하고 한 번 더 말해 주고, 아이가 따라 할 때까지 3초 기다려 주세요.`; };
-  if (mode === 'build') return [...tabHeader('말하기', '낱말 카드를 이어 문장으로 말해요'), talkInstallNote(), modeSeg, waitTip, ...sentenceBuilder(coachTalk).filter(Boolean), helperCard()];
+  if (mode === 'build') return [...tabHeader('말하기', '낱말 카드를 이어 문장으로 말해요'), talkInstallNote(), modeSeg, waitTip, ...sentenceBuilder(coachTalk).filter(Boolean), helperCard(), cardbookCard('talk')];
   const said = el('div', { class: 'talk-said', 'aria-live': 'polite' }, el('span', { class: 'talk-said-hint' }, '그림을 누르면 말해 줘요'));
   const say = (icon, text, node, voice = null) => {
     if (voice) playVoice(voice, text); else speak(text, true);
@@ -7586,6 +7596,7 @@ function talkTab() {
       said,
       el('div', { class: 'talk-board' }, TALK_CORE_BOARD.map((c) => card(c, '#fff1c9', 'board'))),
       settings.tips ? el('p', { class: 'talk-tip' }, '👪 보호자가 먼저 카드를 눌러 말해 보여 주세요. 6개는 늘 같은 자리에 있어요. 익숙해지면 ‘💬 한 장씩’으로 넓혀 가요.') : null,
+      cardbookCard('talk'),
     ];
   }
   return [
@@ -7615,6 +7626,7 @@ function talkTab() {
       el('h2', {}, g.name),
       el('div', { class: 'talk-grid' }, g.cards.map((c) => card(c, g.color))))),
     helperCard(),
+    cardbookCard('talk'),
   ];
 }
 
@@ -8758,6 +8770,7 @@ function showResult(session, state) {
         const g = [...counts].sort((a, b) => b[1] - a[1]).map(([game]) => game).find((game) => HOME_TRY[game.id]);
         return g ? homeMission(HOME_TRY[g.id]) : null;
       })(),
+      session.schedule && !session.course ? cardbookCard('daily') : null,
       el('div', { class: `result-actions${nextGame ? ' small' : ''}` },
         el('button', { class: `btn-main${nextGame ? ' alt' : ''}`, onclick: () => { logAct('again'); session.restart(); } }, '다시 하기'),
         el('button', { class: 'btn-main alt', onclick: () => { logAct('home'); showHome(); } }, '처음으로'))),
@@ -10196,7 +10209,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 161;
+const APP_VERSION = 162;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
