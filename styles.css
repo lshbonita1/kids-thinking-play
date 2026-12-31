@@ -2993,3 +2993,5 @@ body.tts-on .speak-btn { background: #4aa3df; color: #fff; box-shadow: 0 0 0 4px
 .cardbook-title { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 18px; line-height: 1.35; color: #5a4a2a; word-break: keep-all; }
 .cardbook-desc { margin: 0; font-size: 14px; line-height: 1.5; color: #6b5d43; word-break: keep-all; }
 .cardbook-go { color: #5a4a2a; font-weight: 700; align-self: stretch; min-height: 44px; display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.cardbook-banner { display: block; width: 100%; border-radius: 12px; overflow: hidden; }
+.cardbook-banner img { display: block; width: 100%; height: auto; }

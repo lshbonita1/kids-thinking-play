@@ -6437,9 +6437,10 @@ const CARDBOOK_URL = 'https://www.latpeed.com/products/ocNAZ';
 function cardbookCard(where) {
   return el('section', { class: 'cardbook' },
     el('div', { class: 'cardbook-tag' }, '🖨️ 발달 지원 · 가정 연계 의사소통 놀이 도구'),
-    el('b', { class: 'cardbook-title' }, '인쇄해서 코팅하는 「AAC 말하기 카드북 1호」'),
-    el('p', { class: 'cardbook-desc' }, '핵심 말 6칸 보드 + 생활 카드 30장 + 우리 집 사진 맞춤 6칸 + 스티커판 (A4 10쪽 PDF, 출시 기념 9,900원)'),
-    el('a', { class: 'pill-btn cardbook-go', href: CARDBOOK_URL, target: '_blank', rel: 'noopener', onclick: () => sendLog({ t: 'result', game: 'cardbook', page: `open-${where}` }) }, '카드북 PDF 보러가기 ›'));
+    el('a', { class: 'cardbook-banner', href: CARDBOOK_URL, target: '_blank', rel: 'noopener', onclick: () => sendLog({ t: 'result', game: 'cardbook', page: `open-${where}` }) },
+      el('img', { src: 'img/cardbook-banner.jpg', width: 1600, height: 500, loading: 'lazy',
+        alt: 'AAC 말하기 카드북 1호: 핵심 말 6칸 보드 + 생활 카드 30장, 우리 집 사진 맞춤 6칸 + 스티커판, A4 10쪽. 인쇄용 PDF 받기' })),
+    el('p', { class: 'cardbook-desc' }, '인쇄해서 코팅하는 PDF · 출시 기념 9,900원'));
 }
 
 // 치료 대체로 오해하지 않게 (첫 화면 · 화면 아래 · 기록 탭에 늘 둠)
@@ -10209,7 +10210,7 @@ function logVisit() {
 
 /* ---------- 새 버전 확인 ---------- */
 // index.html의 ?v= 숫자와 항상 같게 맞춰야 함
-const APP_VERSION = 162;
+const APP_VERSION = 163;
 
 // 휴대폰이 예전 페이지를 저장해 두고 쓰는 경우, 새 버전이 올라와 있으면 한 번 새로 불러옴
 // 놀이 소개 페이지(games/*.html)의 '지금 해 보기'(?play=놀이) → 그 놀이를 바로 시작 · ?ws=학습지 → 그 학습지를 바로 엶
